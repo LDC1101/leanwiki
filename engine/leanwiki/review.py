@@ -77,7 +77,7 @@ def candidates(cfg: C.Config) -> dict:
     for i, r in enumerate(current):
         for o in current[i + 1:]:
             pair = tuple(sorted((r.id, o.id)))
-            if pair not in seen and R.same_subject(r.title, o.title):
+            if pair not in seen and R.same_subject(r.title, o.title, loose=True):
                 seen.add(pair)
                 out['same_subject'].append({'records': list(pair), 'titles': [r.title, o.title]})
     out['expired'] = [{'records': [r.id], 'days_over': d} for r, d in R.expired(records) if r.scope != 'state']

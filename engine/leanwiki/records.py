@@ -457,7 +457,7 @@ def subject(title: str) -> tuple:
     return tuple(_WORD.findall(title.lower()))
 
 
-def same_subject(a: str, b: str) -> bool:
+def same_subject(a: str, b: str, loose: bool = False) -> bool:
     """Two titles that start alike ("The electrician is Brandt", "The electrician is Funke & Sohn")
     state the same subject with different answers: the common word prefix holds at least three words
     and at least half of the shorter title."""
@@ -469,6 +469,8 @@ def same_subject(a: str, b: str) -> bool:
         if u != v:
             break
         n += 1
+    if loose:            # for review candidates, where a false pair costs one declined entry
+        return n >= SUBJECT_MIN_WORDS + 1 or (n >= SUBJECT_MIN_WORDS and n * 2 >= min(len(x), len(y)))
     return n >= SUBJECT_MIN_WORDS and n * 2 >= min(len(x), len(y))
 
 

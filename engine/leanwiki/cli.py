@@ -197,6 +197,8 @@ def parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser('merge-record', help='git merge driver for records, tasks, decisions (set up by init)')
     p.add_argument('base'); p.add_argument('ours'); p.add_argument('theirs'); p.add_argument('path')
+    p = sub.add_parser('merge-facts', help='git merge driver for facts.yaml (set up by init)')
+    p.add_argument('base'); p.add_argument('ours'); p.add_argument('theirs'); p.add_argument('path')
     p = sub.add_parser('merge-view', help='git merge driver for generated files (set up by init)')
     p.add_argument('base'); p.add_argument('ours'); p.add_argument('theirs'); p.add_argument('path')
     p = sub.add_parser('scan', help='what the agents read, what is too heavy for git')
@@ -224,6 +226,9 @@ def main(argv=None) -> int:
     if a.cmd == 'merge-record':
         from . import merge as MG
         return MG.record(a.base, a.ours, a.theirs, a.path)
+    if a.cmd == 'merge-facts':
+        from . import merge as MG
+        return MG.facts(a.base, a.ours, a.theirs, a.path)
     if a.cmd == 'merge-view':
         from . import merge as MG
         return MG.view(a.base, a.ours, a.theirs, a.path)

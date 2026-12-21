@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -135,6 +136,34 @@ class Push(Wiki):
         self.lw('push')
         self.assertEqual(self.remote_log()[:2], ['Our record', 'Their commit'])
         self.assertNotIn('LEFT FOR THIS SESSION', self.lw('brief'))
+
+    def test_two_people_writing_the_same_claim_and_numbers_on_the_same_day_merge_without_a_conflict(self):
+        other = self.root.parent / 'colleague'
+        subprocess.run(['git', 'clone', '-q', str(self.remote), str(other)], check=True, env=self.env)
+        theirs = dict(self.env, LEANWIKI_ACTOR='person:cd', LEANWIKI_JOB='test')
+        lw = [sys.executable, '.leanwiki/lw.py']
+        subprocess.run(lw + ['init', '--hooks'], cwd=other, check=True, capture_output=True, env=theirs)
+        for args in (['add', '--title', 'Wholesale orders ship on Tuesdays', '--domain', 'logistics', '--source',
+                      'said: CD, 2026-12-20', '--body', 'Tuesdays.'],
+                     ['fact', 'set', 'stock.flour-kg', '300', '--source', 'said: CD, 2026-12-20'],
+                     ['fact', 'set', 'staff.count', '4', '--source', 'said: CD, 2026-12-20']):
+            subprocess.run(lw + args, cwd=other, check=True, capture_output=True, env=theirs)
+        subprocess.run(['git', 'add', '-A'], cwd=other, check=True, env=theirs)
+        subprocess.run(['git', 'commit', '-qm', 'Theirs'], cwd=other, check=True, env=theirs)
+        subprocess.run(['git', 'push', '-q'], cwd=other, check=True, env=theirs)
+        self.add('Wholesale orders ship on Tuesdays', 'logistics', 'Tuesdays.', 'said: AB, 2026-12-20')
+        self.lw('fact', 'set', 'stock.flour-kg', '280', '--source', 'said: AB, 2026-12-20')
+        self.lw('fact', 'set', 'cash.eur', '1500', '--source', 'said: AB, 2026-12-20')
+        self.commit('Ours', env=dict(self.env, LEANWIKI_JOB='test'))
+        self.lw('push')
+        self.assertTrue(self.clean(), self.git('status', '--porcelain').stdout)
+        record = self.read('knowledge/logistics/wholesale-orders-ship-on-tuesdays.md')
+        self.assertIn('said: AB', record)
+        self.assertIn('said: CD', record)
+        facts = self.read('facts.yaml')
+        for key in ('stock.flour-kg', 'staff.count', 'cash.eur'):
+            self.assertIn(key, facts)
+        self.lw('check')
 
     def test_a_conflict_is_undone_and_left_for_the_next_session(self):
         other = self.root.parent / 'colleague'
