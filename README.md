@@ -132,6 +132,8 @@ The records are an interface. A wiki becomes an assistant or a company's operati
 
 ## Where to start
 
+Copy the project first. Before the first change, put a full copy of the repo beside it, git history and uncommitted files included, so that whatever goes wrong, the project as it was is one folder away. The engine's setup does this by itself and cannot be told to skip it.
+
 The order that worked for us: the question set first, then the file every session loads (as the go or no-go), then the single write path and the weekly review, then the long documents, then the budgets, then the upkeep and its exits. Start with one file and its questions. If the generated version answers everything the hand-written one did, continue.
 
 ## Licence

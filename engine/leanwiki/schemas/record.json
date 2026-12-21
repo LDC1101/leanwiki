@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LeanWiki record (frontmatter)",
+  "description": "The YAML frontmatter of knowledge/<domain>/<id>.md; the body below it holds the claim in full. The list of domains is filled in from leanwiki.yaml when the schema is loaded. Dates are YYYY-MM-DD.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "title", "domains", "status", "authority", "source", "first_seen", "last_confirmed", "scope"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 80,
+      "description": "Equals the file name without .md. Never reused, never renamed."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 120,
+      "pattern": "^[^\\n]+$",
+      "description": "The claim in one sentence; the line that stands for the record in every index."
+    },
+    "domains": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string"},
+      "description": "The first entry is the record's folder. Two or more make it cross-domain."
+    },
+    "status": {
+      "enum": ["current", "superseded", "promoted", "retired"]
+    },
+    "governs": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$",
+      "maxLength": 80,
+      "description": "The question this record answers. At most one current record per key."
+    },
+    "supersedes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"}
+    },
+    "superseded_by": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "promoted_to": {
+      "type": "string",
+      "pattern": "^[^\\s:]+\\.(md|yaml)$",
+      "description": "The tracked file that now holds this record as a rule or a decision."
+    },
+    "authority": {
+      "enum": ["canon", "decision", "owner", "counterpart", "observation", "inference"],
+      "description": "Who stands behind it, strongest first. The last three need review_after_days."
+    },
+    "source": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 3,
+        "pattern": "^((commit|url|mail|said|storage):\\s*\\S.*|[^\\s:#§]+(:\\d+(-\\d+)?)?(#\\S+)?(\\s+§\\s+\\S.*)?)$"
+      },
+      "description": "Where it comes from: a tracked repo path (optionally :line, #anchor or ' § section'), or commit:<sha>, url:<https://…>, mail:<thread or subject>, said:<who, when>, storage:<path in the storage folder>."
+    },
+    "first_seen": {"type": "string", "format": "date"},
+    "last_confirmed": {"type": "string", "format": "date"},
+    "closed_on": {
+      "type": "string",
+      "format": "date",
+      "description": "The first day it no longer held. Set when it closes; absent while current."
+    },
+    "review_after_days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3650,
+      "description": "Days after last_confirmed when a current record must be confirmed again; past it, the session start lists it as not to be trusted."
+    },
+    "scope": {
+      "enum": ["core", "domain", "reference", "state"],
+      "description": "core: in full in knowledge/MEMORY.md. domain: in full in its domain's document while it fits, else one line. reference: one line. state: true now and will change; on STATE.md only, expires after review_after_days (at most 30) and is retired a week later unless confirmed."
+    },
+    "migrated_from": {
+      "type": "string",
+      "pattern": "^[^\\s:]+:\\d+$",
+      "description": "<file>:<line> of the text this record was migrated from."
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"status": {"const": "current"}}, "required": ["status"]},
+      "then": {"properties": {"superseded_by": false, "promoted_to": false, "closed_on": false}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "superseded"}}, "required": ["status"]},
+      "then": {"required": ["superseded_by", "closed_on"], "properties": {"promoted_to": false}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "promoted"}}, "required": ["status"]},
+      "then": {"required": ["promoted_to", "closed_on"], "properties": {"superseded_by": false}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "retired"}}, "required": ["status"]},
+      "then": {"required": ["closed_on"], "properties": {"superseded_by": false, "promoted_to": false}}
+    },
+    {
+      "if": {"properties": {"authority": {"enum": ["counterpart", "observation", "inference"]}}, "required": ["authority"]},
+      "then": {"required": ["review_after_days"]}
+    },
+    {
+      "if": {"properties": {"scope": {"const": "state"}}, "required": ["scope"]},
+      "then": {"required": ["review_after_days"], "properties": {"review_after_days": {"maximum": 30}}}
+    }
+  ]
+}

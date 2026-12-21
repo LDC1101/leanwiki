@@ -1,0 +1,10 @@
+#!/bin/sh
+# LeanWiki gate: refuses a commit that breaks a record, a view, the ledger or a budget.
+# A gate that cannot run fails; it never approves.
+root="$(git rev-parse --show-toplevel)" || exit 1
+cd "$root" || exit 1
+if [ ! -f .leanwiki/lw.py ]; then
+  echo "LeanWiki gate: .leanwiki/lw.py is missing, so the gate cannot run; restore it (init) or unset core.hooksPath" >&2
+  exit 1
+fi
+exec python3 .leanwiki/lw.py check --staged --quiet

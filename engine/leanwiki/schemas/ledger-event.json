@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LeanWiki ledger event",
+  "description": "One line of knowledge/ledger.jsonl. The ledger only grows: every write appends one event with its actor and evidence.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ts", "event", "kind", "record", "actor"],
+  "properties": {
+    "ts": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 with offset, e.g. 2026-12-20T13:14:00+01:00."
+    },
+    "event": {
+      "enum": ["add", "edit", "supersede", "confirm", "promote", "retire", "close", "reopen"]
+    },
+    "kind": {
+      "enum": ["learning", "decision", "task"]
+    },
+    "record": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "The id acted on: the new one for add and supersede."
+    },
+    "actor": {
+      "type": "string",
+      "pattern": "^(person:[a-z0-9-]{2,20}|job:[a-z0-9-]+|routine:[a-z0-9-]+|agent:[a-z0-9-]+|bridge|session|migration)$",
+      "description": "Who wrote it: person:<initials>, agent:<name>, job:<name>, routine:<name>, bridge, session, migration. From LEANWIKI_ACTOR, else session."
+    },
+    "supersedes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"}
+    },
+    "target": {
+      "type": "string",
+      "pattern": "^[^\\s:]+\\.(md|yaml)$",
+      "description": "Where a promoted record went."
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"type": "string", "minLength": 3},
+      "description": "Source references in the record's source grammar."
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 500
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"event": {"const": "supersede"}}, "required": ["event"]},
+      "then": {"required": ["supersedes", "evidence"]}
+    },
+    {
+      "if": {"properties": {"event": {"const": "promote"}}, "required": ["event"]},
+      "then": {"required": ["target"]}
+    },
+    {
+      "if": {"properties": {"event": {"enum": ["retire", "close", "reopen"]}}, "required": ["event"]},
+      "then": {"required": ["evidence"]}
+    }
+  ]
+}
