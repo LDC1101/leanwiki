@@ -46,6 +46,23 @@ def brief(cfg: C.Config) -> int:
         out += [f'· {r.id} ({days} day(s) over): {r.title}' for r, days in late[:SHOW]]
         if len(late) > SHOW:
             out.append(f'· … and {len(late) - SHOW} more: {V.CMD} status')
+    from . import facts as F
+    from . import tasks as T
+    facts, _ = F.load(cfg.root)
+    tasks, _ = T.load(cfg.root)
+    asked = ' '.join(t.body for t in tasks if t.status in T.OPEN)
+    old = F.stale(facts or {})
+    if old:
+        out.append(f'DO NOT TRUST these numbers, past their check ({len(old)}):')
+        for key, days in old[:SHOW]:
+            ask = next((t.id for t in tasks if t.status in T.OPEN and f'`{key}`' in t.body), None)
+            out.append(f'· {key} = {facts[key].get("value")} ({days} day(s) over)' + (f', asked in task {ask}' if ask else ''))
+    warn, _ = T.stale_ranks(tasks)
+    if warn:
+        out.append(f'Ranked tasks that stopped moving lose their rank {T.RANK_GRACE_DAYS} days after this warning '
+                   f'(a note keeps them: `{V.CMD} task note <id> "…"`):')
+        out += [f'· {t.id}: {idle} day(s) without a note' for t, idle in warn[:SHOW]]
+    del asked
     rows = K.startup_load(cfg)
     total, cap = sum(kb for _, kb, _ in rows), cfg.budget('startup_total')
     if cap and total > cap:
@@ -82,9 +99,9 @@ def status(cfg: C.Config) -> int:
 
     history = U.runs(cfg)
     if history:
-        removed = sum(len(x.get('retired') or []) for x in history)
+        removed = sum(len(x.get('retired') or []) + len(x.get('closed') or []) + len(x.get('unranked') or []) for x in history)
         refused = sum(1 for x in history if x.get('refused'))
-        print(f'Upkeep, last {len(history)} run(s): retired {removed} record(s), '
+        print(f'Upkeep, last {len(history)} run(s): removed {removed} (state retired, tasks closed, ranks lapsed), '
               f'{sum(1 for x in history if x.get("committed"))} commit(s)'
               + (f', {refused} refused' if refused else ''))
         if removed == 0 and len(history) >= 10 and len(late) + len(due) > 0:
@@ -94,5 +111,42 @@ def status(cfg: C.Config) -> int:
     pending = U.notes(cfg)
     if pending:
         print(f'Left for a session: {len(pending)} note(s) ({V.CMD} brief)')
+    conditions(cfg)
     print(f'Git hooks in this clone: {"installed" if hooks_installed(cfg) else f"missing ({V.CMD} init --hooks)"}')
     return 0
+
+
+def conditions(cfg: C.Config) -> None:
+    """The five conditions under which the wiki maintains itself, each with its evidence."""
+    from datetime import datetime
+    from . import jobs as J
+    from . import tasks as T
+    print('\nMaintains itself:')
+    last = R.git(cfg.root, 'log', '-1', '--format=%cs %h', '--grep=^Weekly review').stdout.decode().strip()
+    print(f'  1. the weekly review commits itself: {"last " + last if last else "no review commit yet"}')
+    import json
+    try:
+        alerts = json.loads((J.W.local_dir(cfg) / 'alerts.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        alerts = {}
+    print(f'  2. job problems reach a person: ' + ('no `alert` command set' if not cfg.alert else
+                                                   f'alert set, last sent {alerts.get("last_sent", "never")}'))
+    tasks, _ = T.load(cfg.root)
+    open_ = [t for t in tasks if t.status in T.OPEN]
+    machine = [t for t in open_ if any(str(c).split(':')[0] in T.MACHINE for c in t.meta.get('done_when') or [])]
+    warn, lapse = T.stale_ranks(tasks)
+    print(f'  3. tasks close without a person: {len(machine)} of {len(open_)} open task(s) close on machine evidence; '
+          f'{len(warn) + len(lapse)} ranked task(s) idle')
+    from . import views as V2
+    records, _ = R.load(cfg.root)
+    size = len(V2.render_state(records, cfg).encode()) / 1024
+    print(f'  4. the state page is generated and in budget: {size:.1f} of {cfg.budget(C.STATE):g} KB')
+    runs = [r for r in J.runs(cfg) if 'end' in r]
+    if runs:
+        mins = sorted((datetime.fromisoformat(r['end']) - datetime.fromisoformat(r['start'])).total_seconds() / 60
+                      for r in runs[-30:])
+        failed = sum(1 for r in runs[-30:] if r.get('exit'))
+        print(f'  5. a host that stays awake: last {len(mins)} run(s), median {mins[len(mins) // 2]:.0f} min, '
+              f'longest {mins[-1]:.0f} min, {failed} failed')
+    else:
+        print(f'  5. a host that stays awake: no job has run in this clone (`{V2.CMD} schedule launchd|cron|systemd|github`)')

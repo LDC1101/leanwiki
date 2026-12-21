@@ -1,0 +1,27 @@
+{"ts": "2026-12-21T12:32:38+08:00", "kind": "learning", "actor": "migration", "event": "add", "record": "wholesale-ships-tuesdays", "evidence": ["commit: b1171ae1d58c"], "note": "migrated from MEMORY.md:7"}
+{"ts": "2026-12-21T12:32:38+08:00", "kind": "learning", "actor": "migration", "event": "add", "record": "cafe-north-pays-in-30-days", "evidence": ["commit: b1171ae1d58c"], "note": "migrated from MEMORY.md:8"}
+{"ts": "2026-12-21T12:32:38+08:00", "kind": "learning", "actor": "migration", "event": "add", "record": "house-blend-wholesale-21", "evidence": ["commit: b1171ae1d58c"], "note": "migrated from MEMORY.md:9"}
+{"ts": "2026-12-21T12:32:38+08:00", "kind": "learning", "actor": "migration", "event": "add", "record": "no-discount-below-15-percent", "evidence": ["commit: b1171ae1d58c"], "note": "migrated from MEMORY.md:10"}
+{"ts": "2026-12-21T12:32:38+08:00", "kind": "learning", "actor": "migration", "event": "add", "record": "cafes-are-wholesale-offices-are-not", "evidence": ["commit: b1171ae1d58c"], "note": "migrated from MEMORY.md:11"}
+{"ts": "2026-12-21T12:32:38+08:00", "kind": "learning", "actor": "migration", "event": "add", "record": "roaster-heats-up-25-minutes", "evidence": ["commit: b1171ae1d58c"], "note": "migrated from MEMORY.md:15"}
+{"ts": "2026-12-21T12:32:38+08:00", "kind": "learning", "actor": "migration", "event": "add", "record": "decaf-roasted-last", "evidence": ["commit: b1171ae1d58c"], "note": "migrated from MEMORY.md:16"}
+{"ts": "2026-12-21T12:32:38+08:00", "kind": "learning", "actor": "migration", "event": "add", "record": "two-green-coffee-importers", "evidence": ["commit: b1171ae1d58c"], "note": "migrated from MEMORY.md:17"}
+{"ts": "2026-12-21T12:32:38+08:00", "kind": "learning", "actor": "migration", "event": "add", "record": "batch-12-kg-green", "evidence": ["commit: b1171ae1d58c"], "note": "migrated from MEMORY.md:18"}
+{"ts": "2026-12-21T12:32:38+08:00", "kind": "learning", "actor": "migration", "event": "add", "record": "retail-ships-weekdays-3pm", "evidence": ["commit: b1171ae1d58c"], "note": "migrated from MEMORY.md:22"}
+{"ts": "2026-12-21T12:32:38+08:00", "kind": "learning", "actor": "migration", "event": "add", "record": "retail-free-shipping-over-40", "evidence": ["commit: b1171ae1d58c"], "note": "migrated from MEMORY.md:23"}
+{"ts": "2026-12-21T12:32:38+08:00", "kind": "learning", "actor": "migration", "event": "add", "record": "wholesale-ships-thursdays", "evidence": ["commit: b1171ae1d58c"], "note": "migrated from MEMORY.md:27"}
+{"ts": "2026-12-21T12:32:38+08:00", "kind": "learning", "actor": "migration", "event": "add", "record": "house-blend-wholesale-23", "evidence": ["commit: b1171ae1d58c"], "note": "migrated from MEMORY.md:28"}
+{"ts": "2026-12-21T12:32:38+08:00", "kind": "learning", "actor": "migration", "event": "add", "record": "second-importer-sells-guatemala", "evidence": ["commit: b1171ae1d58c"], "note": "migrated from MEMORY.md:29"}
+{"ts": "2026-12-21T12:32:39+08:00", "kind": "task", "actor": "person:ab", "record": "move-to-the-new-carrier", "event": "add"}
+{"ts": "2026-12-21T12:32:39+08:00", "kind": "task", "actor": "person:ab", "record": "move-to-the-new-carrier", "event": "close", "evidence": ["TODO.md"], "note": "done 2026-09-12"}
+{"ts": "2026-12-21T12:32:39+08:00", "kind": "task", "actor": "person:ab", "record": "publish-the-2027-wholesale-price-list", "event": "add"}
+{"ts": "2026-12-21T12:32:39+08:00", "kind": "task", "actor": "person:ab", "record": "find-a-third-importer-for-washed-central-american-coffees", "event": "add"}
+{"ts": "2026-12-21T12:32:39+08:00", "kind": "task", "actor": "person:ab", "record": "get-the-roaster-serviced-before-the-christmas-peak", "event": "add"}
+{"ts": "2026-12-21T12:32:40+08:00", "kind": "decision", "actor": "person:ab", "event": "add", "record": "wholesale-prices-for-large-office-orders"}
+{"ts": "2026-12-21T12:32:41+08:00", "kind": "learning", "actor": "migration", "event": "add", "record": "new-cafes-start-prepaid", "evidence": ["commit: 5b8534540cc8"], "note": "migrated from docs/wholesale.md:13"}
+{"ts": "2026-12-21T12:32:41+08:00", "kind": "learning", "actor": "migration", "event": "add", "record": "wholesale-minimum-5-kg", "evidence": ["commit: 5b8534540cc8"], "note": "migrated from docs/wholesale.md:17"}
+{"ts": "2026-12-21T12:32:41+08:00", "kind": "learning", "actor": "migration", "event": "add", "record": "new-cafes-get-two-sample-bags", "evidence": ["commit: 5b8534540cc8"], "note": "migrated from docs/wholesale.md:21"}
+{"ts": "2026-12-21T12:32:42+08:00", "kind": "fact", "actor": "person:ab", "event": "set", "record": "pricing.house-blend-wholesale", "evidence": ["said: AB, 2026-10-01"], "note": "= 23"}
+{"ts": "2026-12-21T12:32:42+08:00", "kind": "fact", "actor": "person:ab", "event": "set", "record": "stock.green-kg", "evidence": ["said: CD, 2026-12-21"], "note": "= 640"}
+{"ts": "2026-12-21T12:32:43+08:00", "kind": "learning", "actor": "person:ab", "event": "add", "record": "cd-is-on-holiday-until-7-january", "evidence": ["said: CD, 2026-12-21"]}
+{"ts": "2026-12-21T12:32:43+08:00", "kind": "learning", "actor": "person:ab", "event": "add", "record": "the-wholesale-price-sheet-lives-in-the-storage-folder", "evidence": ["storage: price-sheet.xlsx"]}

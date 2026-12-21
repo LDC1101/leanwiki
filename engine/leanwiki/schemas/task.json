@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LeanWiki task (frontmatter)",
+  "description": "tasks/<id>.md, closed ones tasks/closed/<id>.md. The body describes the task; its `## Notes` section holds dated notes, newest last.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "title",
+    "status",
+    "owner",
+    "done_when",
+    "opened"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 80
+    },
+    "title": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 140,
+      "pattern": "^[^\\n]+$"
+    },
+    "status": {
+      "enum": [
+        "open",
+        "blocked",
+        "done",
+        "dropped"
+      ]
+    },
+    "owner": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{2,20}$"
+    },
+    "due": {
+      "type": "string",
+      "format": "date"
+    },
+    "priority": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 99,
+      "description": "Its rank on the state page; 1 first. Lapses when the task does not move."
+    },
+    "done_when": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "^(file|commit|decision|said|mail):\\s*\\S.*$"
+      },
+      "description": "What closes it. file:<path> and commit:<regex> and decision:<name> <status> a machine checks; said:<who> a person confirms; mail:<subject> an agent checks."
+    },
+    "waiting_on": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "opened": {
+      "type": "string",
+      "format": "date"
+    },
+    "closed_on": {
+      "type": "string",
+      "format": "date"
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 3
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "done",
+              "dropped"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "closed_on",
+          "evidence"
+        ],
+        "properties": {
+          "priority": false
+        }
+      },
+      "else": {
+        "properties": {
+          "closed_on": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "blocked"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "waiting_on"
+        ]
+      }
+    }
+  ]
+}

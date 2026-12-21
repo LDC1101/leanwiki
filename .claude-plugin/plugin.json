@@ -1,0 +1,8 @@
+{
+  "name": "leanwiki",
+  "version": "0.1.0",
+  "description": "An LLM wiki that maintains itself: knowledge as small validated records, the files your agents read generated from them, cleanup that runs without you.",
+  "author": {"name": "Levi Dal-Canton"},
+  "license": "MIT",
+  "keywords": ["llm-wiki", "knowledge-base", "agent-memory", "records"]
+}

@@ -221,11 +221,11 @@ def record_rel(meta: dict) -> str:
     return f'{C.KNOWLEDGE}/{domain}/{sub}{rid}.md'
 
 
-def render_record(meta: dict, body: str) -> str:
-    """A record file with its fields in the canonical order: the one writer, so a record reads the
-    same whoever wrote it."""
+def render_record(meta: dict, body: str, order: tuple = FIELD_ORDER, dates: tuple = DATE_FIELDS) -> str:
+    """A record file (or a task, or a decision) with its fields in the canonical order: the one
+    writer, so a file reads the same whoever wrote it."""
     lines = ['---']
-    for k in FIELD_ORDER:
+    for k in order:
         if k not in meta:
             continue
         v = meta[k]
@@ -237,7 +237,7 @@ def render_record(meta: dict, body: str) -> str:
                 lines += [f'  - {json.dumps(x, ensure_ascii=False)}' for x in v]
         elif isinstance(v, bool) or v is None:
             continue
-        elif isinstance(v, int) or k in DATE_FIELDS:
+        elif isinstance(v, int) or k in dates:
             lines.append(f'{k}: {v}')
         else:
             lines.append(f'{k}: {json.dumps(v, ensure_ascii=False)}')

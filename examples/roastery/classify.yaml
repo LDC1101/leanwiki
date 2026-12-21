@@ -1,0 +1,33 @@
+# How each unit of the example's files was classified: what the classifier agent writes into a
+# migration overlay, keyed here by the start of each unit's text so the example can be rebuilt.
+MEMORY.md:
+  - {starts: "Everything we learned", action: drop, reason: "no longer true: the records are the memory now, and the generated index lists them"}
+  - {starts: "- Wholesale orders ship on Tuesdays", action: record, id: wholesale-ships-tuesdays, domain: sales, title: "Wholesale orders ship on Tuesdays, cut-off Monday noon", superseded_by: wholesale-ships-thursdays}
+  - {starts: "- Cafe North pays", action: record, id: cafe-north-pays-in-30-days, domain: sales, title: "Cafe North pays within 30 days, every other cafe in advance", scope: reference}
+  - {starts: "- The wholesale price for the house blend is 21", action: record, id: house-blend-wholesale-21, domain: sales, title: "The house blend costs 21 EUR per kg wholesale", superseded_by: house-blend-wholesale-23}
+  - {starts: "- We never discount", action: record, id: no-discount-below-15-percent, domain: sales, title: "We never discount below 15 percent, events included", scope: core}
+  - {starts: "- Cafes count as wholesale", action: record, id: cafes-are-wholesale-offices-are-not, domain: sales, title: "Cafes count as wholesale customers, offices do not"}
+  - {starts: "- The roaster needs 25 minutes", action: record, id: roaster-heats-up-25-minutes, domain: roastery, title: "The roaster needs 25 minutes to heat up before the first batch"}
+  - {starts: "- Decaf is roasted last", action: record, id: decaf-roasted-last, domain: roastery, title: "Decaf is roasted last on a roast day", scope: core}
+  - {starts: "- Green coffee comes from two importers", action: record, id: two-green-coffee-importers, domain: roastery, title: "Green coffee comes from two importers, split by origin"}
+  - {starts: "- A batch is 12 kg", action: record, id: batch-12-kg-green, domain: roastery, title: "A batch is 12 kg green, about 10 kg roasted", scope: reference}
+  - {starts: "- The online shop ships", action: record, id: retail-ships-weekdays-3pm, domain: shop, title: "Retail orders ship every weekday at 3 pm"}
+  - {starts: "- Retail shipping is free", action: record, id: retail-free-shipping-over-40, domain: shop, title: "Retail shipping is free above 40 EUR", governs: shop.free-shipping-threshold}
+  - {starts: "- 2026-09-15", action: record, id: wholesale-ships-thursdays, domain: sales, title: "Wholesale orders ship on Thursdays, cut-off Wednesday noon", governs: wholesale.shipping-day}
+  - {starts: "- 2026-10-01", action: record, id: house-blend-wholesale-23, domain: sales, title: "The house blend costs 23 EUR per kg wholesale since October", governs: pricing.house-blend-wholesale}
+  - {starts: "- 2026-10-20: The second importer", action: record, id: second-importer-sells-guatemala, domain: roastery, title: "The second importer also sells us Guatemala"}
+  - {starts: "- Last updated", action: drop, reason: "a stale last-updated line; the ledger records every write"}
+TODO.md:
+  - {starts: "- [x] Move to the new carrier", action: drop, reason: "closed task move-to-the-new-carrier in tasks/closed/"}
+  - {starts: "- [ ] Publish the 2027", action: drop, reason: "task publish-the-2027-wholesale-price-list"}
+  - {starts: "- [ ] Find a third importer", action: drop, reason: "task find-a-third-importer-for-washed-central-american-coffees"}
+  - {starts: "- [ ] Get the roaster serviced", action: drop, reason: "task get-the-roaster-serviced-before-the-christmas-peak"}
+docs/wholesale.md:
+  - {starts: "How we sell to cafes", action: drop, reason: "no longer a living document: the block below is generated from the records"}
+  - {starts: "| Cafe North", action: keep}
+  - {starts: "| Cafe South", action: keep}
+  - {starts: "| The Corner", action: keep}
+  - {starts: "New cafes start prepaid", action: record, id: new-cafes-start-prepaid, domain: sales, title: "New cafes start prepaid and may ask for 30 days after six clean months"}
+  - {starts: "Cafes order by mail", action: record, id: wholesale-minimum-5-kg, domain: sales, title: "The wholesale minimum order is 5 kg", governs: wholesale.minimum-order}
+  - {starts: "Every new cafe gets", action: record, id: new-cafes-get-two-sample-bags, domain: sales, title: "Every new cafe gets two free 250 g sample bags of the house blend"}
+  - {starts: "- Should offices get", action: drop, reason: "an open question, now the proposed decision wholesale-prices-for-large-office-orders"}

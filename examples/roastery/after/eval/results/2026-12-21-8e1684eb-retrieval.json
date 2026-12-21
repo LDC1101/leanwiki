@@ -1,0 +1,33 @@
+{
+ "commit": "8e1684eb3625ada54da8c9e72e155d89cb0e2191",
+ "day": "2026-12-21",
+ "key": "4917c18048e82e48",
+ "retrieval_only": true,
+ "cases": [
+  {
+   "id": "wholesale-shipping-day",
+   "kind": "decision",
+   "retrieved": true
+  },
+  {
+   "id": "house-blend-wholesale-price",
+   "kind": "fact",
+   "retrieved": true
+  },
+  {
+   "id": "decaf-order",
+   "kind": "learning",
+   "retrieved": true
+  },
+  {
+   "id": "minimum-order",
+   "kind": "fact",
+   "retrieved": true
+  },
+  {
+   "id": "old-price",
+   "kind": "history",
+   "retrieved": true
+  }
+ ]
+}

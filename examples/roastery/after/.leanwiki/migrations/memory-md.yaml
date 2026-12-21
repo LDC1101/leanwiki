@@ -1,0 +1,129 @@
+file: MEMORY.md
+commit: b1171ae1d58c
+note: 'Give every unit an action: record (title, domain), join (into), keep, drop
+  (reason). Then `python3 .leanwiki/lw.py migrate check MEMORY.md` until it reports
+  0 lost, 0 findings.'
+units:
+- unit: ca594a02dc16
+  line: 3
+  text: Everything we learned, appended as we went. Newest at the bottom.
+  action: drop
+  reason: 'no longer true: the records are the memory now, and the generated index
+    lists them'
+- unit: 3cc21b7cdac3
+  line: 7
+  text: '- Wholesale orders ship on Tuesdays. Cut-off is Monday noon. (2026-03-04)'
+  action: record
+  id: wholesale-ships-tuesdays
+  domain: sales
+  title: Wholesale orders ship on Tuesdays, cut-off Monday noon
+  superseded_by: wholesale-ships-thursdays
+- unit: 9a47bb74c58e
+  line: 8
+  text: '- Cafe North pays within 30 days, everyone else pays in advance.'
+  action: record
+  id: cafe-north-pays-in-30-days
+  domain: sales
+  title: Cafe North pays within 30 days, every other cafe in advance
+  scope: reference
+- unit: 4eb26831a556
+  line: 9
+  text: '- The wholesale price for the house blend is 21 EUR per kg. (2026-04-01)'
+  action: record
+  id: house-blend-wholesale-21
+  domain: sales
+  title: The house blend costs 21 EUR per kg wholesale
+  superseded_by: house-blend-wholesale-23
+- unit: d4f443534857
+  line: 10
+  text: '- We never discount below 15 percent, not even for events.'
+  action: record
+  id: no-discount-below-15-percent
+  domain: sales
+  title: We never discount below 15 percent, events included
+  scope: core
+- unit: 1abeea842a50
+  line: 11
+  text: '- Cafes count as wholesale customers, offices do not.'
+  action: record
+  id: cafes-are-wholesale-offices-are-not
+  domain: sales
+  title: Cafes count as wholesale customers, offices do not
+- unit: c9fab7752606
+  line: 15
+  text: '- The roaster needs 25 minutes to heat up before the first batch.'
+  action: record
+  id: roaster-heats-up-25-minutes
+  domain: roastery
+  title: The roaster needs 25 minutes to heat up before the first batch
+- unit: 145dced5788f
+  line: 16
+  text: '- Decaf is roasted last on a roast day, so the drum does not carry caffeine
+    into the next batch.'
+  action: record
+  id: decaf-roasted-last
+  domain: roastery
+  title: Decaf is roasted last on a roast day
+  scope: core
+- unit: 7de339f7c172
+  line: 17
+  text: '- Green coffee comes from two importers: one for Ethiopia and Kenya, one
+    for Brazil and Colombia.'
+  action: record
+  id: two-green-coffee-importers
+  domain: roastery
+  title: Green coffee comes from two importers, split by origin
+- unit: 91ff378b6e3d
+  line: 18
+  text: '- A batch is 12 kg green, which gives about 10 kg roasted.'
+  action: record
+  id: batch-12-kg-green
+  domain: roastery
+  title: A batch is 12 kg green, about 10 kg roasted
+  scope: reference
+- unit: c97c354d052d
+  line: 22
+  text: '- The online shop ships retail orders every weekday at 3 pm with the regional
+    carrier.'
+  action: record
+  id: retail-ships-weekdays-3pm
+  domain: shop
+  title: Retail orders ship every weekday at 3 pm
+- unit: 37f643f4b5ca
+  line: 23
+  text: '- Retail shipping is free above 40 EUR.'
+  action: record
+  id: retail-free-shipping-over-40
+  domain: shop
+  title: Retail shipping is free above 40 EUR
+  governs: shop.free-shipping-threshold
+- unit: 5413035c692a
+  line: 27
+  text: '- 2026-09-15: Wholesale orders now ship on Thursdays, the new carrier only
+    comes then. Cut-off is Wednesday noon.'
+  action: record
+  id: wholesale-ships-thursdays
+  domain: sales
+  title: Wholesale orders ship on Thursdays, cut-off Wednesday noon
+  governs: wholesale.shipping-day
+- unit: 9cc22310d783
+  line: 28
+  text: '- 2026-10-01: The wholesale price for the house blend went up to 23 EUR per
+    kg because green coffee got more expensive.'
+  action: record
+  id: house-blend-wholesale-23
+  domain: sales
+  title: The house blend costs 23 EUR per kg wholesale since October
+  governs: pricing.house-blend-wholesale
+- unit: 8a772a8b9693
+  line: 29
+  text: '- 2026-10-20: The second importer also sells us Guatemala now.'
+  action: record
+  id: second-importer-sells-guatemala
+  domain: roastery
+  title: The second importer also sells us Guatemala
+- unit: 36aa9c24b4a5
+  line: 30
+  text: '- Last updated 2026-10-20 by EF.'
+  action: drop
+  reason: a stale last-updated line; the ledger records every write

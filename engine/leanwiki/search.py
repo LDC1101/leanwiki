@@ -80,6 +80,39 @@ def units_of_ledger(root: Path):
                + ' ' + ' '.join(ev.get('evidence') or [])}
 
 
+def units_of_tasks_and_decisions(root: Path):
+    from . import decisions as D
+    from . import tasks as T
+    tasks, _ = T.load(root)
+    for t in tasks:
+        live = t.status in T.OPEN
+        yield {'path': t.rel, 'line': 1, 'where': 'live' if live else 'history', 'id': t.id,
+               'title': f'task: {t.title}', 'status': f'task {t.status}',
+               'date': str(t.meta.get('closed_on') or t.meta.get('opened') or ''),
+               'first_seen': str(t.meta.get('opened') or ''), 'closed_on': str(t.meta.get('closed_on') or ''),
+               'text': f'{t.title}\n{t.id}\n{t.body}'}
+    decs, _ = D.load(root)
+    for d in decs:
+        succ = f' → {d.meta["superseded_by"]}' if d.meta.get('superseded_by') else ''
+        yield {'path': d.rel, 'line': 1, 'where': 'live' if d.status in D.LIVE else 'history', 'id': d.id,
+               'title': f'decision: {d.title}', 'status': f'decision {d.status}{succ}',
+               'date': str(d.meta.get('closed_on') or d.meta.get('decided_on') or ''),
+               'first_seen': str(d.meta.get('decided_on') or ''), 'closed_on': str(d.meta.get('closed_on') or ''),
+               'text': f'{d.title}\n{d.id}\n{d.body}'}
+
+
+def units_of_facts(root: Path):
+    from . import facts as F
+    facts, _ = F.load(root)
+    for key, f in sorted((facts or {}).items()):
+        if not isinstance(f, dict):
+            continue
+        yield {'path': C.FACTS, 'line': 1, 'where': 'live', 'id': key, 'title': f'number: {f.get("label") or key}',
+               'status': 'fact', 'date': str(f.get('as_of') or ''),
+               'text': f'{key.replace(".", " ").replace("_", " ")} {f.get("label", "")} {f.get("value")} '
+                       f'{f.get("unit", "")} {f.get("scenario", "")} {f.get("source", "")}'}
+
+
 def _matches(rel: str, globs: list) -> bool:
     return any(fnmatch.fnmatch(rel, g) or (g.startswith('**/') and fnmatch.fnmatch(rel, g[3:])) for g in globs)
 
@@ -90,7 +123,8 @@ def documents(cfg: C.Config):
     files = [p for p in out.stdout.decode('utf-8', 'replace').split('\0') if p] if out.returncode == 0 else []
     skip = set(C.GENERATED)
     for rel in sorted(set(files)):
-        if rel in skip or rel.startswith((C.KNOWLEDGE + '/', C.ENGINE_DIR + '/')) or not rel.endswith('.md'):
+        if rel in skip or rel.startswith((C.KNOWLEDGE + '/', C.ENGINE_DIR + '/', C.TASKS + '/', C.DECISIONS + '/')) \
+                or not rel.endswith('.md'):
             continue
         if _matches(rel, cfg.search['history']):
             yield rel, 'history'
@@ -106,6 +140,8 @@ def corpus(cfg: C.Config):
             continue
         yield from units_of_markdown(rel, BLOCK.sub('', text), where)
     yield from units_of_records(cfg.root)
+    yield from units_of_tasks_and_decisions(cfg.root)
+    yield from units_of_facts(cfg.root)
     yield from units_of_ledger(cfg.root)
 
 
@@ -137,7 +173,7 @@ def search(cfg: C.Config, text: str, k: int = 8, where: Optional[set] = None,
         if where and kind not in where:
             continue
         if on:
-            if path.startswith(C.KNOWLEDGE + '/') and path != C.LEDGER:
+            if path.startswith((C.KNOWLEDGE + '/', C.TASKS + '/', C.DECISIONS + '/')) and path != C.LEDGER:
                 if not first or first > on or (closed and closed <= on):
                     continue
             elif day and day > on:

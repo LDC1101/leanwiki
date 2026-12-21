@@ -1,0 +1,15 @@
+# Every number that changes, once. Written by `lw.py fact`; read by the state page.
+pricing.house-blend-wholesale:
+  as_of: '2026-10-01'
+  label: House blend, wholesale
+  source: 'said: AB, 2026-10-01'
+  ttl_days: 90
+  unit: EUR/kg
+  value: 23
+stock.green-kg:
+  as_of: '2026-12-21'
+  label: Green coffee in stock
+  source: 'said: CD, 2026-12-21'
+  ttl_days: 14
+  unit: kg
+  value: 640

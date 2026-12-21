@@ -1,0 +1,53 @@
+file: docs/wholesale.md
+commit: 5b8534540cc8
+note: 'Give every unit an action: record (title, domain), join (into), keep, drop
+  (reason). Then `python3 .leanwiki/lw.py migrate check docs/wholesale.md` until it
+  reports 0 lost, 0 findings.'
+units:
+- unit: 8a1e08f3af58
+  line: 3
+  text: How we sell to cafes. Living document, updated as things change.
+  action: drop
+  reason: 'no longer a living document: the block below is generated from the records'
+- unit: 4b3331801f80
+  line: 9
+  text: '| Cafe North | 30 days | 2026-02 |'
+  action: keep
+- unit: c5f3324689a8
+  line: 10
+  text: '| Cafe South | prepaid | 2026-05 |'
+  action: keep
+- unit: 14d63f6f8e8d
+  line: 11
+  text: '| The Corner | prepaid | 2026-08 |'
+  action: keep
+- unit: 9791543eaf9f
+  line: 13
+  text: New cafes start prepaid. After six months without a late payment they may
+    ask for 30 days.
+  action: record
+  id: new-cafes-start-prepaid
+  domain: sales
+  title: New cafes start prepaid and may ask for 30 days after six clean months
+- unit: 5514cda69240
+  line: 17
+  text: Cafes order by mail or through the wholesale form. The minimum order is 5
+    kg. Orders under 5 kg are refused politely with a pointer to the online shop.
+  action: record
+  id: wholesale-minimum-5-kg
+  domain: sales
+  title: The wholesale minimum order is 5 kg
+  governs: wholesale.minimum-order
+- unit: 33578c3d3f99
+  line: 21
+  text: Every new cafe gets two 250 g sample bags of the house blend for free. We
+    do not send samples of single origins.
+  action: record
+  id: new-cafes-get-two-sample-bags
+  domain: sales
+  title: Every new cafe gets two free 250 g sample bags of the house blend
+- unit: '518097005284'
+  line: 25
+  text: '- Should offices get wholesale prices if they order more than 10 kg a month?'
+  action: drop
+  reason: an open question, now the proposed decision wholesale-prices-for-large-office-orders

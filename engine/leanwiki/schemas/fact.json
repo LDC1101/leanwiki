@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LeanWiki fact (one entry of facts.yaml)",
+  "description": "A number that changes, held once: its value, the day it was true, how long it may be trusted, and where it comes from.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "value",
+    "as_of",
+    "ttl_days",
+    "source"
+  ],
+  "properties": {
+    "value": {
+      "type": "number"
+    },
+    "unit": {
+      "type": "string",
+      "maxLength": 20
+    },
+    "label": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "as_of": {
+      "type": "string",
+      "format": "date"
+    },
+    "ttl_days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3650
+    },
+    "source": {
+      "type": "string",
+      "minLength": 3,
+      "pattern": "^((commit|url|mail|said|storage|verify):\\s*\\S.*|[^\\s:#§]+.*)$"
+    },
+    "verify": {
+      "type": "string",
+      "minLength": 3,
+      "description": "A command that prints the current value; `lw.py fact verify` runs it."
+    },
+    "scenario": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "When two values both hold, each answers its own scenario."
+    }
+  }
+}

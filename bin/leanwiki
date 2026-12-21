@@ -1,0 +1,5 @@
+#!/bin/sh
+# The LeanWiki command line from the plugin. Inside a wiki, prefer the repo's own copy
+# (python3 .leanwiki/lw.py): it is the version the gate and the hooks run.
+here="$(cd "$(dirname "$0")" && pwd)"
+exec python3 "$here/../engine/lw.py" "$@"

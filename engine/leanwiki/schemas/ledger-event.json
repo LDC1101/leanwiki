@@ -4,7 +4,13 @@
   "description": "One line of knowledge/ledger.jsonl. The ledger only grows: every write appends one event with its actor and evidence.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["ts", "event", "kind", "record", "actor"],
+  "required": [
+    "ts",
+    "event",
+    "kind",
+    "record",
+    "actor"
+  ],
   "properties": {
     "ts": {
       "type": "string",
@@ -12,15 +18,30 @@
       "description": "ISO 8601 with offset, e.g. 2026-12-20T13:14:00+01:00."
     },
     "event": {
-      "enum": ["add", "edit", "supersede", "confirm", "promote", "retire", "close", "reopen"]
+      "enum": [
+        "add",
+        "edit",
+        "supersede",
+        "confirm",
+        "promote",
+        "retire",
+        "close",
+        "reopen",
+        "set"
+      ]
     },
     "kind": {
-      "enum": ["learning", "decision", "task"]
+      "enum": [
+        "learning",
+        "decision",
+        "task",
+        "fact"
+      ]
     },
     "record": {
       "type": "string",
-      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
-      "description": "The id acted on: the new one for add and supersede."
+      "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$",
+      "description": "The id acted on (a record, task or decision id, or a fact key): the new one for add and supersede."
     },
     "actor": {
       "type": "string",
@@ -31,7 +52,10 @@
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
-      "items": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"}
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      }
     },
     "target": {
       "type": "string",
@@ -41,7 +65,10 @@
     "evidence": {
       "type": "array",
       "minItems": 1,
-      "items": {"type": "string", "minLength": 3},
+      "items": {
+        "type": "string",
+        "minLength": 3
+      },
       "description": "Source references in the record's source grammar."
     },
     "note": {
@@ -51,16 +78,60 @@
   },
   "allOf": [
     {
-      "if": {"properties": {"event": {"const": "supersede"}}, "required": ["event"]},
-      "then": {"required": ["supersedes", "evidence"]}
+      "if": {
+        "properties": {
+          "event": {
+            "const": "supersede"
+          }
+        },
+        "required": [
+          "event"
+        ]
+      },
+      "then": {
+        "required": [
+          "supersedes",
+          "evidence"
+        ]
+      }
     },
     {
-      "if": {"properties": {"event": {"const": "promote"}}, "required": ["event"]},
-      "then": {"required": ["target"]}
+      "if": {
+        "properties": {
+          "event": {
+            "const": "promote"
+          }
+        },
+        "required": [
+          "event"
+        ]
+      },
+      "then": {
+        "required": [
+          "target"
+        ]
+      }
     },
     {
-      "if": {"properties": {"event": {"enum": ["retire", "close", "reopen"]}}, "required": ["event"]},
-      "then": {"required": ["evidence"]}
+      "if": {
+        "properties": {
+          "event": {
+            "enum": [
+              "retire",
+              "close",
+              "reopen"
+            ]
+          }
+        },
+        "required": [
+          "event"
+        ]
+      },
+      "then": {
+        "required": [
+          "evidence"
+        ]
+      }
     }
   ]
 }

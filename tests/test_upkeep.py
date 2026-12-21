@@ -35,7 +35,7 @@ class StateExpiry(Wiki):
         self.assertIn('_No state recorded yet._', self.read('STATE.md'))
         last = self.ledger()[-1]
         self.assertEqual((last['event'], last['record'], last['actor']), ('retire', STATE_ID, 'job:upkeep'))
-        self.assertIn('retired 1 record(s)', self.lw('status', env=self.at('2027-01-10')))
+        self.assertIn('removed 1', self.lw('status', env=self.at('2027-01-10')))
 
     def test_confirming_it_renews_it(self):
         self.lw('confirm', STATE_ID, '--source', 'said: AB, 2027-01-02', env=self.at('2027-01-02'))
@@ -58,7 +58,7 @@ class StandsDown(Wiki):
         self.assertEqual(self.head_log(1), ['Only the notes'])
         brief = self.lw('brief')
         self.assertIn('LEFT FOR THIS SESSION', brief)
-        self.assertIn('records have uncommitted changes', brief)
+        self.assertIn('so the upkeep did not commit', brief)
         self.commit('The edit')
         self.lw('upkeep', '--commit')
         self.assertNotIn('LEFT FOR THIS SESSION', self.lw('brief'))

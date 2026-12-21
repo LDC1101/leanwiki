@@ -32,7 +32,19 @@ MEMORY = 'knowledge/MEMORY.md'
 INDEX = 'knowledge/INDEX.md'
 HISTORY = 'knowledge/HISTORY.md'
 STATE = 'STATE.md'
-GENERATED = (MEMORY, INDEX, HISTORY, STATE)
+TASKS = 'tasks'
+TASKS_VIEW = 'tasks/TASKS.md'
+DECISIONS = 'decisions'
+DECISIONS_VIEW = 'decisions/INDEX.md'
+FACTS = 'facts.yaml'
+FACTS_RETIRED = 'facts-retired.yaml'
+REVIEWS = 'reviews'
+EVAL = 'eval/questions.yaml'
+GENERATED = (MEMORY, INDEX, HISTORY, STATE, TASKS_VIEW, DECISIONS_VIEW)
+# How the engine runs an agent without a person (the benchmark, the weekly review). {prompt} is the task,
+# {settings} a permission file the engine writes per job (an allowlist with absolute paths).
+DEFAULT_AGENT = ['claude', '-p', '{prompt}', '--output-format', 'text', '--settings', '{settings}',
+                 '--permission-mode', 'dontAsk']
 
 DOMAIN_ID = re.compile(r'^[a-z][a-z0-9]*$')
 OWNER_ID = re.compile(r'^[a-z0-9-]{2,20}$')
@@ -65,6 +77,10 @@ class Config:
     budgets: dict = field(default_factory=dict)
     startup: list = field(default_factory=list)
     search: dict = field(default_factory=dict)
+    agent: list = field(default_factory=lambda: list(DEFAULT_AGENT))
+    alert: Optional[str] = None
+    push: bool = True
+    jobs: dict = field(default_factory=dict)
 
     def path(self, rel: str) -> Path:
         return self.root / rel
@@ -169,8 +185,25 @@ def parse(data: dict, root: Path) -> Config:
         raise ConfigError(f'{CONFIG_NAME}: `search` must have `live` and `history` lists')
     search = {k: _list_of_str(search.get(k), f'search.{k}') if k in search else list(v)
               for k, v in DEFAULT_SEARCH.items()}
+    agent = data.get('agent', DEFAULT_AGENT)
+    if not isinstance(agent, list) or not agent or not all(isinstance(x, str) for x in agent) \
+            or not any('{prompt}' in x for x in agent):
+        raise ConfigError(f'{CONFIG_NAME}: `agent` must be the command that runs an agent, as a list of strings, '
+                          f'one of them holding {{prompt}} (default: {DEFAULT_AGENT})')
+    alert = data.get('alert')
+    if alert is not None and (not isinstance(alert, str) or not alert.strip()):
+        raise ConfigError(f'{CONFIG_NAME}: `alert` must be a shell command that reads the message on stdin')
+    upkeep = data.get('upkeep') or {}
+    if not isinstance(upkeep, dict) or not isinstance(upkeep.get('push', True), bool):
+        raise ConfigError(f'{CONFIG_NAME}: `upkeep.push` must be true or false')
+    jobs = data.get('jobs') or {}
+    if not isinstance(jobs, dict) or not all(
+            re.match(r'^[a-z0-9-]+$', str(k)) and isinstance(v, dict) and isinstance(v.get('every_hours', 24), (int, float))
+            for k, v in jobs.items()):
+        raise ConfigError(f'{CONFIG_NAME}: `jobs` maps a job name (lowercase, hyphens) to {{every_hours: N}}')
     return Config(root=root, name=name, domains=domains, owners=owners, storage=storage,
-                  budgets=dict(budgets), startup=startup, search=search)
+                  budgets=dict(budgets), startup=startup, search=search, agent=list(agent),
+                  alert=alert.strip() if alert else None, push=upkeep.get('push', True), jobs=dict(jobs))
 
 
 def load(root: Optional[Path] = None) -> Config:

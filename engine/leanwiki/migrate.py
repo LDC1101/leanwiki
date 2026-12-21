@@ -10,7 +10,8 @@ hash of its exact text. The judgement lives in an overlay, .leanwiki/migrations/
 those hashes. An agent fills it in, unit by unit, with one of four actions:
 
     record   the unit becomes a record: give it a title (the claim in one sentence) and a domain,
-             optionally scope, authority, governs, review_after_days, id
+             optionally scope, authority, governs, review_after_days, id; for history,
+             `superseded_by: <id of a later unit's record>` or `retired_on: <date>`
     join     its text is added to the record another unit of this file becomes (`into: <id>`)
     keep     it stays in the file, which keeps a hand-written part
     drop     it goes, with a `reason` that names where its content already lives
@@ -170,7 +171,7 @@ def plan(cfg: C.Config, rel: str):
     problems, recs, order, kept, dropped = [], {}, [], [], []
     days = blame_days(cfg, rel)
     sha = head_sha(cfg)
-    joins = []
+    joins, by_id = [], {}
     for n, t in units(text):
         u = by.get(unit_hash(t))
         where = f'{rel}:{n}'
@@ -201,11 +202,13 @@ def plan(cfg: C.Config, rel: str):
             seen = sorted(d for d in (days.get(i) for i in lines) if d)
             stamp = DATE.search(t)
             first = stamp.group(1) if stamp else (seen[0].isoformat() if seen else R.today().isoformat())
-            last = max(first, seen[-1].isoformat()) if seen else first
+            on = R.today().isoformat()
+            first = min(first, on)                    # a clock behind git's never dates a record ahead
+            last = max(first, min(seen[-1].isoformat(), on)) if seen else first
             meta = {'id': rid, 'title': str(u['title']).strip(), 'domains': [str(u['domain'])], 'status': 'current',
                     'authority': u.get('authority') or 'owner',
                     'source': list(u.get('source') or []) or [f'commit: {sha[:12]}'],
-                    'first_seen': first, 'last_confirmed': min(last, R.today().isoformat()),
+                    'first_seen': first, 'last_confirmed': last,
                     'scope': u.get('scope') or 'domain', 'migrated_from': f'{rel}:{n}'}
             for key in ('governs', 'review_after_days'):
                 if u.get(key):
@@ -213,12 +216,36 @@ def plan(cfg: C.Config, rel: str):
             if meta['scope'] == 'state':
                 meta['review_after_days'] = min(int(meta.get('review_after_days') or R.STATE_DAYS), R.STATE_MAX_DAYS)
             recs[rid] = [meta, t]
+            by_id[rid] = u
             order.append(rid)
     for where, into, t, n in joins:
         if into not in recs:
             problems.append(f'{where}: joins "{into}", which no unit of this file becomes')
         else:
             recs[into][1] += '\n\n' + t
+    # History: a unit a later unit of the same file replaced, or one that no longer holds, goes
+    # straight into the box, linked to its successor.
+    for rid in order:
+        meta = recs[rid][0]
+        u = by_id.get(rid, {})
+        succ, retired_on = u.get('superseded_by'), u.get('retired_on')
+        if not succ and not retired_on:
+            continue
+        if succ:
+            if succ not in recs or succ == rid:
+                problems.append(f'{meta["migrated_from"]}: superseded_by "{succ}", which no other unit of this file becomes')
+                continue
+            closed = recs[succ][0]['first_seen']
+            meta.update(status='superseded', superseded_by=succ, closed_on=closed)
+            recs[succ][0].setdefault('supersedes', []).append(rid)
+        else:
+            closed = str(retired_on)
+            meta.update(status='retired', closed_on=closed)
+        if meta['first_seen'] > closed:
+            problems.append(f'{meta["migrated_from"]}: first seen {meta["first_seen"]}, after it closed ({closed}); '
+                            f'set the closing date or check the order')
+        meta['last_confirmed'] = min(meta['last_confirmed'], closed)
+        meta.pop('governs', None)
     return [tuple(recs[i]) for i in order], kept, dropped, problems
 
 

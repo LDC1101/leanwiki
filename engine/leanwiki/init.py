@@ -158,20 +158,20 @@ def install_claude_hooks(root: Path) -> str:
 
 def instructions(cfg: C.Config) -> str:
     owners = ', '.join(o.upper() for o in cfg.owners) or 'none named'
-    storage = (f'\n- Heavy files (spreadsheets, decks, images, video) live in the storage folder, not in git. Name one as '
-               f'`storage:<path>`; open it only when a task needs it.') if cfg.storage else ''
+    storage = ('\n- Heavy files live in the storage folder, named as `storage:<path>`; open one only when a task needs it.'
+               if cfg.storage else '')
     return f"""{START}
 ## Knowledge (LeanWiki)
 
 @{C.MEMORY}
 @{C.STATE}
 
-What this project knows lives in records, `knowledge/<domain>/<id>.md`, one claim each. The two files above and every `## Current` block are generated from them: never edit those, change the record. Domains: {', '.join(cfg.domain_ids)}. Owners, whose word settles a question: {owners}.
+What this project knows is in records, `knowledge/<domain>/<id>.md`, one claim each; the two files above are generated from them, so change a record, never a generated file. Domains: {', '.join(cfg.domain_ids)}. Owners: {owners}.
 
-- Look first: `{V.CMD} similar "<the claim in one sentence>"`. Then `add --title "<claim>" --domain <d> --source <src> --body "<text>"`, `supersede <id>` when it replaces a record, `confirm <id>` when it restates one, `retire <id> --why "…" --evidence <src>` when it no longer holds.
-- `--source` is a tracked file or `said: <who>, <date>`, `mail: <subject>`, `url: <link>`, `commit: <sha>`. `--scope state` for what is true now and will change; `--scope core` only for what every session must know.
-- Not in the loaded files is not an answer: `{V.CMD} search "<words>"` covers current and closed records and the documents.
-- A new fact that contradicts a record is resolved in the same session (supersede or retire). When it is unclear, ask an owner before writing. Never leave both current.{storage}
+- Before writing: `{V.CMD} similar "<claim>"`. Then `add --title "<claim>" --domain <d> --source <src> --body "…"`, `supersede <id>`, `confirm <id>` or `retire <id> --why … --evidence <src>`. A source is a tracked file or `said: <who>, <date>`, `mail:`, `url:`, `commit:`.
+- Not in the loaded files is not an answer: `{V.CMD} search "<words>"` covers current and closed records.
+- A new fact that contradicts a record is resolved now (supersede or retire); if unclear, ask an owner. Never leave both current.
+- Tasks: `task add --done-when "file: …"` (or `commit:`, `decision:`, `said:`). Decisions: `decide`. Numbers: `fact set`; never removed without a replacement.{storage}
 {END}
 """
 

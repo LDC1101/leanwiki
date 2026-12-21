@@ -130,10 +130,17 @@ def _head(cfg: C.Config, rel: str):
     return out.stdout.decode('utf-8', 'replace') if out.returncode == 0 else None
 
 
-def record_edits(cfg: C.Config) -> list:
-    """Records with someone's uncommitted change: the upkeep must not commit work in progress."""
-    return [p for p in dirty(cfg) if p.startswith(C.KNOWLEDGE + '/') and p.endswith('.md')
-            and p not in C.GENERATED]
+def source_edits(cfg: C.Config) -> list:
+    """Records, tasks, decisions and facts with someone's uncommitted change: the upkeep must not
+    commit work in progress, nor views that show it."""
+    out = []
+    for p in dirty(cfg):
+        if p in C.GENERATED:
+            continue
+        if (p.startswith((C.KNOWLEDGE + '/', C.TASKS + '/', C.DECISIONS + '/')) and p.endswith('.md')) \
+                or p in (C.FACTS, C.FACTS_RETIRED):
+            out.append(p)
+    return out
 
 
 def ledger_only_grew(cfg: C.Config) -> bool:
@@ -161,16 +168,16 @@ def doc_edit_outside_block(cfg: C.Config, rel: str) -> bool:
 # ── the run ───────────────────────────────────────────────────────────────────
 
 def main(cfg: C.Config, apply: bool = False, commit: bool = False, quiet: bool = False) -> int:
+    from . import tasks as T
     apply = apply or commit
     if commit:
-        why = busy(cfg)
-        if why:
+        if busy(cfg):
             return 0        # the commit belongs to a merge or rebase; its last commit runs the upkeep
-        edits = record_edits(cfg)
+        edits = source_edits(cfg)
         if edits:
-            set_note(cfg, KEY, f'records have uncommitted changes ({", ".join(edits[:3])}'
-                               f'{" …" if len(edits) > 3 else ""}), so the upkeep did not commit',
-                     'commit or discard those records, then: python3 .leanwiki/lw.py upkeep --commit')
+            set_note(cfg, KEY, f'uncommitted changes in {", ".join(edits[:3])}{" …" if len(edits) > 3 else ""}, '
+                               f'so the upkeep did not commit',
+                     'commit or discard them, then: python3 .leanwiki/lw.py upkeep --commit')
             if not quiet:
                 print('upkeep: stood down, records have uncommitted changes (noted for the next session)')
             return 0
@@ -189,27 +196,40 @@ def main(cfg: C.Config, apply: bool = False, commit: bool = False, quiet: bool =
         return 1
 
     due = state_due(records)
-    retired = []
-    for r, check_by in due:
-        if not apply:
-            print(f'would retire {r.id}: "{r.title}", check by {check_by}, not confirmed')
-            continue
-        code = W.run(W.retire, cfg, r.id,
-                     why=f'state not confirmed {R.STATE_GRACE_DAYS} days after its check-by day {check_by}',
-                     evidence=[r.rel])
-        if code == 0:
-            retired.append(r.id)
+    resolved = T.resolvable(cfg)
+    tasks, _ = T.load(cfg.root)
+    _, lapse = T.stale_ranks(tasks)
     if not apply:
-        if not due:
-            print('upkeep: nothing to retire')
+        for r, check_by in due:
+            print(f'would retire {r.id}: "{r.title}", check by {check_by}, not confirmed')
+        for t, ev in resolved:
+            print(f'would close task {t.id}: its evidence exists ({ev})')
+        for t, idle in lapse:
+            print(f'would unrank task {t.id}: no movement for {idle} days')
+        if not (due or resolved or lapse):
+            print('upkeep: nothing to retire, close or unrank')
         return 0
+
+    retired, closed, unranked = [], [], []
+    for r, check_by in due:
+        if W.run(W.retire, cfg, r.id, why=f'state not confirmed {R.STATE_GRACE_DAYS} days after its check-by day {check_by}',
+                 evidence=[r.rel]) == 0:
+            retired.append(r.id)
+    for t, ev in resolved:
+        if W.run(T.close, cfg, t.id, [ev], why=f'its done_when holds: {ev}') == 0:
+            closed.append(t.id)
+    for t, idle in lapse:
+        if W.run(T.rank, cfg, t.id, None, bookkeeping=True) == 0:
+            unranked.append(t.id)
 
     regenerated = V.write_all(cfg)
     sha = ''
     if commit:
-        paths = [p for p in dirty(cfg) if p.startswith(C.KNOWLEDGE + '/') or p in C.GENERATED]
+        changed = dirty(cfg)
+        paths = [p for p in changed if p.startswith((C.KNOWLEDGE + '/', C.TASKS + '/', C.DECISIONS + '/'))
+                 or p in C.GENERATED or p in (C.FACTS, C.FACTS_RETIRED)]
         for d in cfg.domains:
-            if d.doc and d.doc in dirty(cfg):
+            if d.doc and d.doc in changed:
                 if doc_edit_outside_block(cfg, d.doc):
                     set_note(cfg, f'{KEY}:{d.doc}', f'{d.doc} has a hand-written change in progress, so its '
                                                     f'regenerated block was not committed',
@@ -219,24 +239,31 @@ def main(cfg: C.Config, apply: bool = False, commit: bool = False, quiet: bool =
                     clear_note(cfg, f'{KEY}:{d.doc}')
         if paths:
             R.git(cfg.root, 'add', '-A', '--', *paths)
-            what = (f'retire {len(retired)} unconfirmed state record(s); ' if retired else '') + 'views and ledger'
-            env_note = os.environ.get('LEANWIKI_POSTCOMMIT')
+            what = ', '.join(x for x in (
+                f'retire {len(retired)} unconfirmed state record(s)' if retired else '',
+                f'close {len(closed)} task(s) on their evidence' if closed else '',
+                f'unrank {len(unranked)} idle task(s)' if unranked else '')
+                if x)
+            message = f'LeanWiki upkeep: {what + "; " if what else ""}views and ledger'
+            previous = os.environ.get('LEANWIKI_POSTCOMMIT')
             os.environ['LEANWIKI_POSTCOMMIT'] = '1'
             try:
-                done = R.git(cfg.root, 'commit', '-q', '-m', f'LeanWiki upkeep: {what}', '--', *paths)
+                done = R.git(cfg.root, 'commit', '-q', '-m', message, '--', *paths)
             finally:
-                if env_note is None:
+                if previous is None:
                     os.environ.pop('LEANWIKI_POSTCOMMIT', None)
             if done.returncode != 0:
                 msg = (done.stdout + done.stderr).decode('utf-8', 'replace').strip().splitlines()
                 set_note(cfg, KEY, 'the upkeep commit was refused: ' + (msg[-1] if msg else 'no reason given'),
                          'python3 .leanwiki/lw.py check, fix what it names, then: python3 .leanwiki/lw.py upkeep --commit')
-                log_run(cfg, {'retired': retired, 'regenerated': regenerated, 'committed': '', 'refused': True})
+                log_run(cfg, {'retired': retired, 'closed': closed, 'unranked': unranked, 'regenerated': regenerated,
+                              'committed': '', 'refused': True})
                 return 1
             sha = R.git(cfg.root, 'rev-parse', '--short', 'HEAD').stdout.decode().strip()
         clear_note(cfg, KEY)
-    log_run(cfg, {'retired': retired, 'regenerated': regenerated, 'committed': sha})
-    if not quiet or retired:
-        print(f'upkeep: retired {len(retired)} state record(s), regenerated {len(regenerated)} view(s)'
-              + (f', committed {sha}' if sha else ''))
+    log_run(cfg, {'retired': retired, 'closed': closed, 'unranked': unranked, 'regenerated': regenerated,
+                  'committed': sha})
+    if not quiet or retired or closed or unranked:
+        print(f'upkeep: retired {len(retired)} state record(s), closed {len(closed)} task(s), unranked {len(unranked)}, '
+              f'regenerated {len(regenerated)} view(s)' + (f', committed {sha}' if sha else ''))
     return 0

@@ -1,0 +1,26 @@
+file: TODO.md
+commit: bb36564261e4
+note: 'Give every unit an action: record (title, domain), join (into), keep, drop
+  (reason). Then `python3 .leanwiki/lw.py migrate check TODO.md` until it reports
+  0 lost, 0 findings.'
+units:
+- unit: 49d528183b06
+  line: 3
+  text: '- [x] Move to the new carrier (done 2026-09-12)'
+  action: drop
+  reason: closed task move-to-the-new-carrier in tasks/closed/
+- unit: 19d1e8cc78d7
+  line: 4
+  text: '- [ ] Publish the 2027 wholesale price list (AB, by 2027-01-15)'
+  action: drop
+  reason: task publish-the-2027-wholesale-price-list
+- unit: 23727c2a129a
+  line: 5
+  text: '- [ ] Find a third importer for washed Central American coffees (CD)'
+  action: drop
+  reason: task find-a-third-importer-for-washed-central-american-coffees
+- unit: b4cb395f6802
+  line: 6
+  text: '- [ ] Get the roaster serviced before the Christmas peak (CD, by 2026-11-30)'
+  action: drop
+  reason: task get-the-roaster-serviced-before-the-christmas-peak

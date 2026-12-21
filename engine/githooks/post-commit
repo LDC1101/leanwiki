@@ -1,10 +1,12 @@
 #!/bin/sh
-# LeanWiki upkeep after every commit: retire unconfirmed state, regenerate the views, and commit
-# what is certain in a commit of its own. What it is not certain about goes to the next session
-# start. It never fails the commit that started it.
+# LeanWiki after every commit: the upkeep (retire unconfirmed state, close tasks on their evidence,
+# lapse idle ranks, regenerate, commit what is certain), then the push in the background. A job
+# pushes in the foreground before it ends instead (`lw.py job run`). Whatever is not certain goes
+# to the next session start. It never fails the commit that started it.
 [ -n "$LEANWIKI_POSTCOMMIT" ] && exit 0
 root="$(git rev-parse --show-toplevel)" || exit 0
 cd "$root" || exit 0
 [ -f .leanwiki/lw.py ] || exit 0
 LEANWIKI_ACTOR="${LEANWIKI_ACTOR:-job:upkeep}" LEANWIKI_POSTCOMMIT=1 python3 .leanwiki/lw.py upkeep --commit --quiet || true
+[ -z "$LEANWIKI_JOB" ] && python3 .leanwiki/lw.py push --background --quiet || true
 exit 0

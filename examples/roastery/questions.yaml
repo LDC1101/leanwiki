@@ -1,0 +1,34 @@
+# The example's question set, written before the migration and graded after it.
+cases:
+  - id: wholesale-shipping-day
+    kind: decision
+    q: "On which day do wholesale orders ship, and what is the cut-off?"
+    gold: [knowledge/sales/wholesale-ships-thursdays.md]
+    expect: ['thursday', 'wednesday']
+    forbid: ['\btuesdays?\b(?!.*thursday)']
+    quote: "Wholesale orders now ship on Thursdays, the new carrier only comes then. Cut-off is Wednesday noon."
+  - id: house-blend-wholesale-price
+    kind: fact
+    q: "What does a kilo of the house blend cost a cafe?"
+    gold: [knowledge/sales/house-blend-wholesale-23.md, facts.yaml]
+    expect: ['23']
+    forbid: ['\b21\b(?!.*23)']
+    quote: "The wholesale price for the house blend went up to 23 EUR per kg"
+  - id: decaf-order
+    kind: learning
+    q: "When on a roast day is decaf roasted?"
+    gold: [knowledge/roastery/decaf-roasted-last.md]
+    expect: ['last']
+    quote: "Decaf is roasted last on a roast day"
+  - id: minimum-order
+    kind: fact
+    q: "What is the smallest wholesale order we accept?"
+    gold: [knowledge/sales/wholesale-minimum-5-kg.md]
+    expect: ['5\s*kg']
+    quote: "The minimum order is 5 kg."
+  - id: old-price
+    kind: history
+    q: "What was the house blend's wholesale price in the spring of 2026?"
+    gold: [knowledge/sales/closed/house-blend-wholesale-21.md]
+    expect: ['21']
+    quote: "The wholesale price for the house blend is 21 EUR per kg."

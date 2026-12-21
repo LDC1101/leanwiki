@@ -269,6 +269,25 @@ def supersede(cfg: C.Config, old_id: str, *, title: str, body: str, note: Option
                           'evidence': meta['source'], **({'note': note} if note else {})}])
 
 
+def merge(cfg: C.Config, ids: list, *, title: str, body: str, source: list, note: Optional[str] = None,
+          **kw) -> int:
+    """Several records that say the same become one new record, which supersedes all of them."""
+    store = Store(cfg)
+    olds = [store.get(i) for i in ids]
+    for o in olds:
+        if o.status != 'current':
+            raise Refused(f'{o.id} is {o.status}; only current records can be merged')
+    if not source:
+        raise Refused('a merge needs a source')
+    meta = _meta(store, title=title, base=olds[0].meta, source=source, **kw)
+    meta['supersedes'] = [o.id for o in olds]
+    for o in olds:
+        store.put(dict(o.meta, status='superseded', superseded_by=meta['id'], closed_on=R.today().isoformat()), o.body)
+    store.put(meta, body)
+    return store.commit([{'event': 'supersede', 'record': meta['id'], 'supersedes': meta['supersedes'],
+                          'evidence': list(source), **({'note': note[:500]} if note else {})}])
+
+
 def confirm(cfg: C.Config, ids: list, source: Optional[list] = None) -> int:
     """One or more records still hold. Several ids are one change: records that fail the check
     together are confirmed together."""

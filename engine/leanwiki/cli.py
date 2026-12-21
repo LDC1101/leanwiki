@@ -12,6 +12,7 @@
     guard                         the Claude Code hook against hand edits of a generated file
     migrate skeleton|check|apply FILE
                                   turn a prose file into records, losslessly
+    scan [REPO]                   what the agents read, what is too heavy for git (any repo)
     init [REPO]                   set a repo up, or refresh its engine; --hooks in a fresh clone
 """
 
@@ -114,10 +115,88 @@ def parser() -> argparse.ArgumentParser:
     p = sub.add_parser('migrate', help='turn a prose file into records, losslessly')
     p.add_argument('action', choices=('skeleton', 'check', 'apply'))
     p.add_argument('file')
+    p = sub.add_parser('task', help='tasks: add, note, block, close, reopen, rank, list, find')
+    tsub = p.add_subparsers(dest='tcmd', required=True)
+    q = tsub.add_parser('add')
+    q.add_argument('--title', required=True)
+    q.add_argument('--owner', required=True)
+    q.add_argument('--done-when', action='append', required=True, help='file:, commit:, decision:, said:, mail:')
+    q.add_argument('--due')
+    q.add_argument('--rank', type=int)
+    q.add_argument('--body', default='')
+    q.add_argument('--id')
+    q = tsub.add_parser('note'); q.add_argument('id'); q.add_argument('text')
+    q = tsub.add_parser('block'); q.add_argument('id'); q.add_argument('--on', required=True)
+    q = tsub.add_parser('unblock'); q.add_argument('id')
+    q = tsub.add_parser('close'); q.add_argument('id'); q.add_argument('--evidence', action='append', required=True)
+    q.add_argument('--dropped', action='store_true'); q.add_argument('--why', default='')
+    q = tsub.add_parser('reopen'); q.add_argument('id'); q.add_argument('--evidence', action='append', required=True)
+    q = tsub.add_parser('rank'); q.add_argument('id'); q.add_argument('n', nargs='?', type=int)
+    q.add_argument('--off', action='store_true')
+    q = tsub.add_parser('list'); q.add_argument('--all', action='store_true')
+    q = tsub.add_parser('find'); q.add_argument('text')
+
+    p = sub.add_parser('decide', help='decisions: add, status, supersede, list')
+    dsub = p.add_subparsers(dest='dcmd', required=True)
+    q = dsub.add_parser('add')
+    q.add_argument('--title', required=True); q.add_argument('--owner', required=True)
+    q.add_argument('--body', required=True); q.add_argument('--status', default='proposed', choices=('proposed', 'accepted', 'implemented'))
+    q.add_argument('--governs'); q.add_argument('--id')
+    q = dsub.add_parser('status'); q.add_argument('id')
+    q.add_argument('status', choices=('proposed', 'accepted', 'implemented', 'overtaken', 'rejected', 'superseded'))
+    q.add_argument('--evidence', action='append', required=True); q.add_argument('--reopen', action='store_true')
+    q = dsub.add_parser('supersede'); q.add_argument('old')
+    q.add_argument('--title', required=True); q.add_argument('--owner', required=True); q.add_argument('--body', required=True)
+    q.add_argument('--evidence', action='append', required=True); q.add_argument('--id')
+    dsub.add_parser('list')
+
+    p = sub.add_parser('fact', help='numbers: set, retire, verify, list')
+    fsub = p.add_subparsers(dest='fcmd', required=True)
+    q = fsub.add_parser('set'); q.add_argument('key'); q.add_argument('value', type=float)
+    q.add_argument('--source', required=True); q.add_argument('--unit'); q.add_argument('--ttl', type=int)
+    q.add_argument('--as-of'); q.add_argument('--label')
+    q = fsub.add_parser('retire'); q.add_argument('key')
+    q.add_argument('--why', required=True, choices=('replaced', 'split', 'obsolete'))
+    q.add_argument('--by', action='append', default=[]); q.add_argument('--reason', required=True)
+    q.add_argument('--source', required=True)
+    fsub.add_parser('verify')
+    fsub.add_parser('list')
+
+    p = sub.add_parser('eval', help='the benchmark: check, run, grade, compare')
+    esub = p.add_subparsers(dest='ecmd', required=True)
+    esub.add_parser('check')
+    q = esub.add_parser('run'); q.add_argument('--ref', default='HEAD'); q.add_argument('--retrieval-only', action='store_true')
+    q.add_argument('--only', action='append')
+    q = esub.add_parser('grade'); q.add_argument('result')
+    q = esub.add_parser('compare'); q.add_argument('before'); q.add_argument('after')
+    q.add_argument('--allow-changed-key', action='store_true')
+
+    p = sub.add_parser('prompt', help='the instructions LeanWiki gives an agent')
+    p.add_argument('name'); p.add_argument('--file'); p.add_argument('--day')
+
+    p = sub.add_parser('review', help='the weekly review: init, fp, check, apply, run')
+    rsub = p.add_subparsers(dest='rcmd', required=True)
+    q = rsub.add_parser('init'); q.add_argument('--day')
+    q = rsub.add_parser('fp'); q.add_argument('ids', nargs='+')
+    q = rsub.add_parser('check'); q.add_argument('day')
+    q = rsub.add_parser('apply'); q.add_argument('day')
+    rsub.add_parser('run')
+
+    p = sub.add_parser('push', help='push what was committed, when it is certain')
+    p.add_argument('--background', action='store_true'); p.add_argument('--quiet', action='store_true')
+    p = sub.add_parser('job', help='run a job with a logged start, end and exit')
+    jsub = p.add_subparsers(dest='jcmd', required=True)
+    q = jsub.add_parser('run'); q.add_argument('name'); q.add_argument('command', nargs=argparse.REMAINDER)
+    p = sub.add_parser('health', help='what went wrong in the unattended jobs')
+    p.add_argument('--alert', action='store_true')
+    p = sub.add_parser('schedule', help='print a schedule for the standard jobs')
+    p.add_argument('kind', choices=('launchd', 'cron', 'systemd', 'github'))
     sub.add_parser('brief', help='what a session sees first')
     sub.add_parser('status', help='the wiki\'s health')
     sub.add_parser('guard', help='Claude Code PreToolUse hook')
 
+    p = sub.add_parser('scan', help='what the agents read, what is too heavy for git')
+    p.add_argument('target', nargs='?', default='.')
     p = sub.add_parser('init', help='set a repo up as a LeanWiki')
     p.add_argument('target', nargs='?')
     p.add_argument('--name')
@@ -138,6 +217,9 @@ def main(argv=None) -> int:
     a = parser().parse_args(argv)
     if a.cmd == 'guard':
         return G.main()
+    if a.cmd == 'scan':
+        from . import scan as SC
+        return SC.main(a.target)
     if a.cmd == 'init':
         return I.main(a.target, name=a.name, domains=a.domains, owners=a.owners, storage=a.storage,
                       hooks_only=a.hooks, backup_to=a.backup_to)
@@ -185,8 +267,129 @@ def main(argv=None) -> int:
         return U.main(cfg, apply=a.apply, commit=a.commit, quiet=a.quiet)
     if a.cmd == 'migrate':
         return M.main(cfg, a.action, a.file)
+    if a.cmd == 'task':
+        return _task(cfg, a)
+    if a.cmd == 'decide':
+        return _decide(cfg, a)
+    if a.cmd == 'fact':
+        return _fact(cfg, a)
+    if a.cmd == 'eval':
+        from . import eval as E
+        if a.ecmd == 'check':
+            return E.check(cfg)
+        if a.ecmd == 'run':
+            return E.run(cfg, a.ref, retrieval_only=a.retrieval_only, only=a.only)
+        if a.ecmd == 'grade':
+            return E.grade(cfg, a.result)
+        return E.compare(cfg, a.before, a.after, allow_changed_key=a.allow_changed_key)
+    if a.cmd == 'prompt':
+        from . import prompts as PR
+        try:
+            return PR.main(cfg, a.name, file=a.file, day=a.day)
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 1
+    if a.cmd == 'review':
+        from . import review as RV
+        if a.rcmd == 'init':
+            RV.init(cfg, a.day)
+            return 0
+        if a.rcmd == 'fp':
+            for k, v in RV.fps(cfg, a.ids).items():
+                print(f'{k}: {v}')
+            return 0
+        if a.rcmd == 'check':
+            return W.run(RV.check, cfg, a.day)
+        if a.rcmd == 'apply':
+            return W.run(RV.apply, cfg, a.day)
+        return W.run(RV.run, cfg)
+    if a.cmd == 'push':
+        from . import push as PU
+        return PU.main(cfg, background=a.background, quiet=a.quiet)
+    if a.cmd == 'job':
+        from . import jobs as J
+        cmd = a.command[1:] if a.command[:1] == ['--'] else a.command
+        return J.run(cfg, a.name, cmd)
+    if a.cmd == 'health':
+        from . import jobs as J
+        return J.health(cfg, alert=a.alert)
+    if a.cmd == 'schedule':
+        from . import jobs as J
+        return J.schedule(cfg, a.kind)
     if a.cmd == 'brief':
         return B.brief(cfg)
     if a.cmd == 'status':
         return B.status(cfg)
     return 2
+
+
+def _task(cfg, a) -> int:
+    from . import tasks as T
+    if a.tcmd == 'add':
+        return W.run(T.add, cfg, a.title, a.owner, a.done_when, due=a.due, rank=a.rank, body=a.body, tid=a.id)
+    if a.tcmd == 'note':
+        return W.run(T.note, cfg, a.id, a.text)
+    if a.tcmd == 'block':
+        return W.run(T.block, cfg, a.id, a.on)
+    if a.tcmd == 'unblock':
+        return W.run(T.block, cfg, a.id, None)
+    if a.tcmd == 'close':
+        return W.run(T.close, cfg, a.id, a.evidence, dropped=a.dropped, why=a.why)
+    if a.tcmd == 'reopen':
+        return W.run(T.reopen, cfg, a.id, a.evidence)
+    if a.tcmd == 'rank':
+        return W.run(T.rank, cfg, a.id, None if a.off else a.n)
+    tasks, _ = T.load(cfg.root)
+    if a.tcmd == 'find':
+        pool = [x for x in tasks]
+        for score, t in R.similar([_Open(t) for t in pool], a.text, k=8):
+            print(f'{score:4.2f}  {t.id} ({t.status}, {str(t.meta.get("owner", "")).upper()}): {t.title}')
+        return 0
+    for t in (tasks if a.all else T.ordered_open(tasks)):
+        print(f'{str(t.meta.get("priority") or ""):>3} {t.status:8} {str(t.meta.get("owner", "")).upper():5} {t.id}: {t.title}')
+    return 0
+
+
+class _Open:
+    """A task seen through the record similarity: every task counts as current."""
+    def __init__(self, t):
+        self.__dict__.update(t.__dict__)
+        self._t = t
+    status = 'current'
+    title = property(lambda s: s._t.title)
+    id = property(lambda s: s._t.id)
+    meta = property(lambda s: s._t.meta)
+    body = property(lambda s: s._t.body)
+
+
+def _decide(cfg, a) -> int:
+    from . import decisions as D
+    if a.dcmd == 'add':
+        return W.run(D.add, cfg, a.title, a.owner, a.body, status=a.status, governs=a.governs, did=a.id)
+    if a.dcmd == 'status':
+        return W.run(D.set_status, cfg, a.id, a.status, a.evidence, reopen=a.reopen)
+    if a.dcmd == 'supersede':
+        return W.run(D.supersede, cfg, a.old, a.title, a.owner, a.body, a.evidence, did=a.id)
+    decs, _ = D.load(cfg.root)
+    for d in sorted(decs, key=lambda d: (d.status, d.id)):
+        print(f'{d.status:11} {d.id}: {d.title}')
+    return 0
+
+
+def _fact(cfg, a) -> int:
+    from . import facts as F
+    if a.fcmd == 'set':
+        value = int(a.value) if a.value.is_integer() else a.value
+        return W.run(F.set_, cfg, a.key, value, a.source, unit=a.unit, ttl=a.ttl, as_of=a.as_of, label=a.label)
+    if a.fcmd == 'retire':
+        return W.run(F.retire, cfg, a.key, a.why, a.by, a.reason, a.source)
+    if a.fcmd == 'verify':
+        return W.run(F.verify, cfg)
+    facts, problems = F.load(cfg.root)
+    for p in problems:
+        print(f'✗ {p}')
+    stale = dict(F.stale(facts or {}))
+    for key, f in sorted((facts or {}).items()):
+        print(f'{key} = {f.get("value")}{" " + f["unit"] if f.get("unit") else ""} (as of {f.get("as_of")})'
+              + (f'  ! {stale[key]} day(s) past its check' if key in stale else ''))
+    return 0

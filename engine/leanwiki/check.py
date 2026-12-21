@@ -10,6 +10,8 @@ What it refuses:
     a ledger that no longer starts with what the last commit held, or names a record that is gone
     a file every session loads that is over its own limit, or a session start over the total
     a `storage:` pointer in a document that does not resolve (when the storage folder is here)
+    a task or a decision that breaks its schema; two decisions live for one question
+    a number removed from facts.yaml without a replacement recorded in facts-retired.yaml
 
 Size is the generators' job: a generated view fits its budget by construction, so the size check
 fires only on what a person or an agent wrote by hand. A check that cannot run fails; it never
@@ -23,7 +25,7 @@ from . import ledger as L
 from . import records as R
 from . import views as V
 
-POINTER = re.compile(r'`storage:([^`\s]+)`')
+POINTER = re.compile(r'`storage:([^`\s<>]+)`')    # a `<placeholder>` is an instruction, not a pointer
 
 
 def startup_load(cfg: C.Config, records=None) -> list:
@@ -83,7 +85,15 @@ def findings(cfg: C.Config, staged: bool = False) -> list:
     hand, a new file git would add counts too, since it goes into the same commit."""
     records, problems = R.load(cfg.root)
     tracked = R.tracked_paths(cfg.root, untracked=not staged)
+    from . import decisions as D
+    from . import facts as F
+    from . import tasks as T
+    tasks, tprobs = T.load(cfg.root)
+    decs, dprobs = D.load(cfg.root)
     return (R.check_records(records, problems, cfg, tracked=tracked)
+            + T.check(tasks, tprobs, cfg)
+            + D.check(decs, dprobs, cfg)
+            + F.check(cfg, use_staged=staged)
             + V.check(records, cfg)
             + L.check(records, cfg.root)
             + check_startup(cfg, records)

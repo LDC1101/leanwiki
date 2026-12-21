@@ -1,0 +1,23 @@
+# LeanWiki configuration. Domains: a record's first domain is its folder, knowledge/<domain>/; give a
+# domain a `doc:` (a Markdown file) to get a hand-written document with a generated block of its records.
+# Owners: the people whose word settles a question (`said: AB, 2026-12-20`). Storage: the folder
+# beside the repo for heavy files, named in records as `storage:<path>`. Budgets in KB.
+name: Hillside Roasters
+domains:
+- id: sales
+  title: Sales
+  doc: docs/wholesale.md
+- id: roastery
+  title: Roastery
+- id: shop
+  title: Shop
+owners:
+- ab
+- cd
+- ef
+storage: ../storage
+budgets:
+  knowledge/MEMORY.md: 40.0
+  STATE.md: 15.0
+  domain_doc: 40.0
+  startup_total: 60.0
