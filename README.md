@@ -2,7 +2,39 @@
 
 A method for LLM wikis that maintain themselves. The knowledge grows with the project, an agent loads only what its task needs, and outdated knowledge is archived where a search still finds it.
 
-This file describes the method. Hand it to your coding agent and build your version with it. The engine that implements it runs in our own repo and is being added to this one part by part.
+This repo is the method and a working kit: an engine that runs in any git repo, a Claude Code plugin that sets it up and drives it, and a lab that tested it on fictional companies and personal projects.
+
+## Install and start
+
+In Claude Code:
+
+```
+claude plugin marketplace add LDC1101/leanwiki
+claude plugin install leanwiki@leanwiki
+```
+
+Then, in the repo you want to turn into a LeanWiki, ask Claude to set it up (the `setup` skill). It surveys the repo, asks for the domains, the people whose word settles a question, and an optional folder for heavy files, and runs the setup. Before it changes anything, setup copies the whole repo, git history and uncommitted files included, to a folder beside it.
+
+Without Claude Code, with any agent or none:
+
+```
+git clone https://github.com/LDC1101/leanwiki
+python3 leanwiki/engine/lw.py init path/to/your-repo --domains product,sales --owners ab,cd
+```
+
+Requirements: git, Python 3.9 or newer, PyYAML. Setup copies the engine into the repo (`.leanwiki/`), so the gate and the upkeep run for everyone who commits, with or without the plugin. A colleague's fresh clone runs `python3 .leanwiki/lw.py init --hooks` once.
+
+The commands, all as `python3 .leanwiki/lw.py <command>`:
+
+| | |
+|---|---|
+| `similar`, `add`, `supersede`, `confirm`, `retire` | write a record; `search` finds anything, current or closed |
+| `task`, `decide`, `fact` | tasks that close on their evidence, decisions, numbers |
+| `migrate skeleton \| check \| apply` | turn a prose file into records, losslessly |
+| `eval check \| run \| compare` | the question set every change is measured against |
+| `review run` | the weekly review with two agents |
+| `status`, `brief`, `scan` | the wiki's health, what a session sees first, a survey of any repo |
+| `schedule launchd \| cron \| systemd \| github` | a schedule for the unattended jobs |
 
 ## The problem
 
@@ -67,7 +99,9 @@ One search command covers current and closed records, tasks, decisions and the l
 
 **Migrate.** An existing prose file becomes records without losing a line. A script splits the file into units (a bullet, a table row, a paragraph). An agent gives every unit one of four actions: `record`, `join` into another record, `keep` in the hand-written part, or `drop` with a reason that names where the content already lives. A second agent, which sees only the file, checks the result. A dry run proves coverage, and only at zero lost units does the script write the records and replace the file with its generated version.
 
-**Upkeep.** At the end of every turn and after every commit, scripts regenerate the views, expire what has an expiry, move closed records out of the views, and commit what they changed when nobody else has work in progress. What they cannot do with certainty they leave as a note that the next session sees first.
+**Upkeep.** At the end of every turn and after every commit, scripts regenerate the views, expire what has an expiry, close tasks whose evidence exists, move closed records out of the views, and commit what they changed when nobody else has work in progress. What they cannot do with certainty they leave as a note that the next session sees first.
+
+**Tasks, decisions, numbers.** A task names the evidence that closes it (a file, a commit, a decision's status, or a person's word). A decision is one file with a status, one in force per question. A number lives once in `facts.yaml` with the day it was true and how long it may be trusted.
 
 **Review.** Once a week a script lists candidates: duplicates, conflicting figures, expired records, records whose source changed. One agent proposes what to do with each. A second agent checks every proposal against its sources and keeps, revises or drops it. What it keeps is applied. What no source settles becomes a task for a person.
 
@@ -110,11 +144,24 @@ Our rebuild took six days in a separate checkout, while the repo stayed in use:
 | Domain documents | 684 KB | 370 KB |
 | Learnings as records | 0 | 1,345, of which 883 current |
 
+The kit was then tested in a lab (`lab/`): three fictional companies with two or three people on a shared remote, and two personal projects with one person and no remote, each run for 30 to 60 simulated days, starting from a messy memory file, with a share of careless writes and forgotten pulls. Every day was graded against the truth the simulation knows. Over four random seeds:
+
+| | |
+|---|---|
+| Gate findings, records lost, failed pushes | 0 |
+| The current answer exists as a record | 100 % |
+| The search puts it first | 85 to 100 % |
+| The search puts it in the top three | 92 to 100 % |
+| An earlier answer is found for its day | 100 % |
+| The weekly review flags every contradiction | 100 % |
+
+Building the lab found what single tests did not: conflicts when two people work on the same day, a gate that one merge could lock for everyone, a write path that took 1.6 seconds at 400 records (now about 0.05). The worked example in `examples/roastery/` shows one small repo before and after, step by step.
+
 ## Where it lives
 
 **On your machine.** A LeanWiki is a folder of Markdown files and scripts in a git repo. It runs locally, with no server and no account: an agent, git and a script interpreter are enough.
 
-**Shared through version control.** To work with others, mirror the repo on a platform with version control, GitHub for example. Everyone works in their own clone and shares through pull and push, people and agents alike. A conflict in a generated file is never merged by hand: the file is rendered again.
+**Shared through version control.** To work with others, mirror the repo on a platform with version control, GitHub for example. Everyone works in their own clone and shares through pull and push, people and agents alike. Two people's work merges without a conflict: the ledger keeps both sides' lines, records and numbers merge field by field, and generated files are rendered again. When two people answered the same question at the same time, the newer answer stays, the older one goes into the archive linked to it, and the next session is told so it can check.
 
 **Heavy files apart.** Once the repo grows, keep heavy files out of it: spreadsheets, slide decks, images, video (`.xlsx`, `.pptx`, `.png`, `.mp4` and the like). Git keeps every version of a binary, and clones get slow. Put them in a folder beside the repo, shared through any synced drive when you work as a team. The repo keeps the link: a record or a document names a file by its path in that folder (`storage:finance/unit-costs.xlsx`), and a check confirms that every pointer resolves. The agent follows the pointer and opens the file only when a task needs it, so until then it costs no context.
 
@@ -132,9 +179,17 @@ The records are an interface. A wiki becomes an assistant or a company's operati
 
 ## Where to start
 
-Copy the project first. Before the first change, put a full copy of the repo beside it, git history and uncommitted files included, so that whatever goes wrong, the project as it was is one folder away. The engine's setup does this by itself and cannot be told to skip it.
+With the kit, the setup skill leads. To build your own version of the method instead: copy the project first, so that whatever goes wrong, the project as it was is one folder away. The order that worked for us: the question set first, then the file every session loads (as the go or no-go), then the single write path and the weekly review, then the long documents, then the budgets, then the upkeep and its exits. Start with one file and its questions. If the generated version answers everything the hand-written one did, continue.
 
-The order that worked for us: the question set first, then the file every session loads (as the go or no-go), then the single write path and the weekly review, then the long documents, then the budgets, then the upkeep and its exits. Start with one file and its questions. If the generated version answers everything the hand-written one did, continue.
+## What is in this repo
+
+| | |
+|---|---|
+| `engine/` | The engine a wiki runs: `lw.py` and the `leanwiki` package, with the schemas and the agent instructions |
+| `skills/`, `agents/`, `.claude-plugin/`, `bin/` | The Claude Code plugin |
+| `examples/roastery/` | A small repo before and after, rebuilt by `examples/build.py` |
+| `lab/` | The simulation that tested it |
+| `tests/` | The engine's tests: `python3 -m unittest discover -s tests` |
 
 ## Licence
 
