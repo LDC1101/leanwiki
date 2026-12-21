@@ -15,6 +15,7 @@ Open every record it names (`knowledge/<domain>/<id>.md`, or `closed/` under it)
 | Candidates | Usual outcomes |
 |---|---|
 | duplicates | `merge` when both say the same (the new text keeps every fact, figure and source of both); declined when they are two claims that share words |
+| same subject (titles that start alike) | `supersede` or `retire` the older when the two give different answers to one question; `merge` when they say the same; declined when the subjects only look alike |
 | figure conflicts | `supersede` or `retire` the record a newer source contradicts; declined when the two figures answer different questions |
 | expired | `confirm` only with a source dated after `last_confirmed` that still says it; `supersede` when a newer source says something else; `retire` when nothing supports it |
 | source changed | read the change; `supersede` when the record now contradicts its source, `confirm` when it still matches |

@@ -162,6 +162,10 @@ def _jsonable(node):
     return node
 
 
+LOADER = getattr(yaml, 'CSafeLoader', yaml.SafeLoader)      # the C parser when PyYAML has it: ten times faster
+_CACHE = {}                                                  # path -> (mtime_ns, size, meta, body)
+
+
 def parse(text: str):
     """(meta, body) from a record file. Raises ValueError on a malformed header."""
     if not text.startswith('---\n'):
@@ -173,7 +177,7 @@ def parse(text: str):
         else:
             raise ValueError('frontmatter is never closed with `---`')
     try:
-        meta = yaml.safe_load(text[4:end]) or {}
+        meta = yaml.load(text[4:end], Loader=LOADER) or {}
     except yaml.YAMLError as e:
         raise ValueError(f'frontmatter is not valid YAML ({e})') from None
     if not isinstance(meta, dict):
@@ -201,12 +205,24 @@ def load(root: Path):
                             f'{CLOSED_DIR}/<id>.md, nothing else')
             continue
         try:
-            meta, body = parse(path.read_text(encoding='utf-8'))
+            meta, body = parse_file(path)
         except (OSError, UnicodeDecodeError, ValueError) as e:
             problems.append(f'{rel}: {e}')
             continue
         records.append(Record(path=path, rel=rel, meta=meta, body=body))
     return records, problems
+
+
+def parse_file(path: Path):
+    """parse() of a file, cached by its modification time and size: a write reads the whole
+    registry several times, and an unchanged file is parsed once."""
+    st = path.stat()
+    hit = _CACHE.get(path)
+    if hit and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
+        return dict(hit[2]), hit[3]
+    meta, body = parse(path.read_text(encoding='utf-8'))
+    _CACHE[path] = (st.st_mtime_ns, st.st_size, meta, body)
+    return dict(meta), body
 
 
 def record_rel(meta: dict) -> str:
@@ -422,8 +438,38 @@ STOP = {'the', 'a', 'an', 'and', 'or', 'of', 'to', 'in', 'is', 'are', 'for', 'on
         'der', 'die', 'das', 'und', 'ist', 'nicht', 'ein', 'eine'}
 
 
+def stem(word: str) -> str:
+    """A light stemmer for matching, not for display: plurals and the commonest endings."""
+    for end in ('ings', 'ing', 'ies', 'es', 'ed', 's'):
+        if len(word) > len(end) + 3 and word.endswith(end) and not word.endswith('ss'):
+            return word[:-len(end)] + ('y' if end == 'ies' else '')
+    return word
+
+
 def terms(text: str) -> list:
-    return [w for w in _WORD.findall(text.lower()) if w not in STOP and len(w) > 2]
+    return [stem(w) for w in _WORD.findall(text.lower()) if w not in STOP and len(w) > 2]
+
+
+SUBJECT_MIN_WORDS = 3
+
+
+def subject(title: str) -> tuple:
+    return tuple(_WORD.findall(title.lower()))
+
+
+def same_subject(a: str, b: str) -> bool:
+    """Two titles that start alike ("The electrician is Brandt", "The electrician is Funke & Sohn")
+    state the same subject with different answers: the common word prefix holds at least three words
+    and at least half of the shorter title."""
+    x, y = subject(a), subject(b)
+    if x == y:
+        return True
+    n = 0
+    for u, v in zip(x, y):
+        if u != v:
+            break
+        n += 1
+    return n >= SUBJECT_MIN_WORDS and n * 2 >= min(len(x), len(y))
 
 
 def similar(records: list, text: str, k: int = 5, governs: Optional[str] = None) -> list:

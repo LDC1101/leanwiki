@@ -205,6 +205,8 @@ def main(target: Optional[str], *, name: Optional[str] = None, domains: Optional
         root = repo_root(Path(target or '.').resolve())
         if hooks_only:
             print(install_git_hooks(root))
+            from . import merge as MG
+            MG.register(root)
             return 0
         done = []
         if not (root / C.CONFIG_NAME).exists():
@@ -226,6 +228,8 @@ def main(target: Optional[str], *, name: Optional[str] = None, domains: Optional
         changed = V.write_all(cfg)
         if changed:
             done.append(f'views written: {", ".join(changed)}')
+        from . import merge as MG
+        done.append(MG.install(root, cfg))
         done.append(install_claude_hooks(root))
         done.append(install_git_hooks(root))
     except (SetupError, C.ConfigError) as e:

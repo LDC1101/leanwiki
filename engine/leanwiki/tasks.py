@@ -172,9 +172,12 @@ def clauses(values: list) -> list:
 def add(cfg: C.Config, title: str, owner: str, done_when: list, due: Optional[str] = None,
         rank: Optional[int] = None, body: str = '', tid: Optional[str] = None) -> int:
     tasks, _ = load(cfg.root)
+    given = tid
     tid = tid or W.slug(title)
     if any(t.id == tid for t in tasks):
-        raise W.Refused(f'task "{tid}" exists; pass --id with another one')
+        if given:
+            raise W.Refused(f'task "{tid}" exists; pass --id with another one')
+        tid = W.unique(tid, lambda i: any(t.id == i for t in tasks))
     meta = {'id': tid, 'title': title, 'status': 'open', 'owner': owner.lower(), 'done_when': clauses(done_when),
             'opened': R.today().isoformat()}
     if due:
@@ -336,8 +339,11 @@ def render_view(cfg: C.Config) -> str:
                        f'| {t.meta.get("due") or ""} | {"; ".join(t.meta.get("done_when") or [])} |')
     else:
         out.append('_No open tasks._')
-    done = recently_closed(tasks)
+    done = sorted((t for t in tasks if t.status not in OPEN), key=lambda t: (str(t.meta.get('closed_on')), t.id),
+                  reverse=True)[:10]
     if done:
-        out += ['', '## Closed in the last 7 days', '']
-        out += [f'- {t.title} `{t.id}`: {t.status} {t.meta.get("closed_on")}' for t in sorted(done, key=lambda t: t.meta.get('closed_on'), reverse=True)]
+        # The ten closed last, not "this week": a view holds no date of today, so it changes only
+        # when a task does.
+        out += ['', '## Closed last', '']
+        out += [f'- {t.title} `{t.id}`: {t.status} {t.meta.get("closed_on")}' for t in done]
     return V.with_marker('\n'.join(out).rstrip('\n') + '\n')

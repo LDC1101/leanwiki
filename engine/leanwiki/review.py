@@ -58,7 +58,7 @@ def candidates(cfg: C.Config) -> dict:
     records, _ = R.load(cfg.root)
     current = [r for r in records if r.status == 'current']
     tasks, _ = T.load(cfg.root)
-    out = {'duplicates': [], 'figure_conflicts': [], 'expired': [], 'source_changed': [], 'overdue_tasks': [],
+    out = {'duplicates': [], 'figure_conflicts': [], 'same_subject': [], 'expired': [], 'source_changed': [], 'overdue_tasks': [],
            'idle_ranked_tasks': [], 'stale_numbers': []}
     seen = set()
     for r in current:
@@ -74,6 +74,12 @@ def candidates(cfg: C.Config) -> dict:
                 seen.add(pair)
                 out['figure_conflicts'].append({'records': list(pair), 'score': score,
                                                 'figures': {r.id: sorted(figs_r), o.id: sorted(figs_o)}})
+    for i, r in enumerate(current):
+        for o in current[i + 1:]:
+            pair = tuple(sorted((r.id, o.id)))
+            if pair not in seen and R.same_subject(r.title, o.title):
+                seen.add(pair)
+                out['same_subject'].append({'records': list(pair), 'titles': [r.title, o.title]})
     out['expired'] = [{'records': [r.id], 'days_over': d} for r, d in R.expired(records) if r.scope != 'state']
     for r in current:
         conf = r.day('last_confirmed')

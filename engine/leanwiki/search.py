@@ -155,7 +155,7 @@ def search(cfg: C.Config, text: str, k: int = 8, where: Optional[set] = None,
     db = sqlite3.connect(':memory:')
     db.execute('CREATE VIRTUAL TABLE u USING fts5(title, text, path UNINDEXED, line UNINDEXED, '
                'kind UNINDEXED, status UNINDEXED, day UNINDEXED, id UNINDEXED, first UNINDEXED, '
-               'closed UNINDEXED, tokenize="unicode61 remove_diacritics 2")')
+               'closed UNINDEXED, tokenize="porter unicode61 remove_diacritics 2")')
     db.executemany('INSERT INTO u VALUES (?,?,?,?,?,?,?,?,?,?)',
                    [(u['title'], u['text'], u['path'], u['line'], u['where'], u.get('status', ''),
                      u.get('date', ''), u.get('id', ''), u.get('first_seen', ''), u.get('closed_on', ''))
@@ -168,6 +168,7 @@ def search(cfg: C.Config, text: str, k: int = 8, where: Optional[set] = None,
                       'FROM u WHERE u MATCH ? ORDER BY s LIMIT 400', (q,)).fetchall()
     on = as_of.isoformat() if as_of else None
     rows = sorted(rows, key=lambda row: row[2] == 'ledger')     # the ledger backs a hit up; it comes last
+    rows = newer_first(rows)
     out = []
     for path, line, kind, status, day, title, rid, first, closed, snip, score in rows:
         if where and kind not in where:
@@ -183,6 +184,24 @@ def search(cfg: C.Config, text: str, k: int = 8, where: Optional[set] = None,
         if len(out) >= k:
             break
     return out
+
+
+def newer_first(rows: list) -> list:
+    """Two current records on the same subject (their titles start alike) are a contradiction the
+    weekly review has not resolved yet. Until then the newer one is shown first and the older one is
+    labelled, so a reader takes the newer answer and knows the other may be outdated."""
+    rows = [list(r) for r in rows]
+    live = [r for r in rows if r[2] == 'live' and r[0].startswith(C.KNOWLEDGE + '/')]
+    for i, a in enumerate(live):
+        for b in live[i + 1:]:
+            if a[6] != b[6] and R.same_subject(a[5], b[5]):
+                older, newer = (a, b) if (a[7], a[4]) < (b[7], b[4]) else (b, a)
+                if 'possibly outdated' not in older[3]:
+                    older[3] = f'{older[3]}, possibly outdated: same subject as {newer[6]}'
+                if rows.index(older) < rows.index(newer):
+                    rows.remove(newer)
+                    rows.insert(rows.index(older), newer)
+    return [tuple(r) for r in rows]
 
 
 def label(h: dict) -> str:

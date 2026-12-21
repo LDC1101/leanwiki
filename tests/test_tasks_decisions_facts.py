@@ -27,7 +27,7 @@ class Tasks(Wiki):
                                             'The price list'])
         self.assertTrue(self.exists('tasks/closed/publish-the-wholesale-price-list.md'))
         self.assertNotIn('publish-the-wholesale-price-list', self.read('STATE.md'))
-        self.assertIn('Closed in the last 7 days', self.read('tasks/TASKS.md'))
+        self.assertIn('## Closed last', self.read('tasks/TASKS.md'))
         self.assertTrue(self.clean())
 
     def test_a_said_clause_is_never_closed_by_a_machine(self):

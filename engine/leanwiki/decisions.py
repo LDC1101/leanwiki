@@ -109,9 +109,12 @@ def get(cfg: C.Config, did: str) -> R.Record:
 
 def add(cfg: C.Config, title: str, owner: str, body: str, status: str = 'proposed', governs: Optional[str] = None,
         did: Optional[str] = None) -> int:
+    given = did
     did = did or W.slug(title)
     if cfg.path(f'{C.DECISIONS}/{did}.md').exists():
-        raise W.Refused(f'decision "{did}" exists; pass --id with another one')
+        if given:
+            raise W.Refused(f'decision "{did}" exists; pass --id with another one')
+        did = W.unique(did, lambda i: cfg.path(f'{C.DECISIONS}/{i}.md').exists())
     meta = {'id': did, 'title': title, 'status': status, 'owner': owner.lower(), 'decided_on': R.today().isoformat()}
     if governs:
         meta['governs'] = governs

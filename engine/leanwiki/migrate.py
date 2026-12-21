@@ -216,7 +216,7 @@ def plan(cfg: C.Config, rel: str):
             if meta['scope'] == 'state':
                 meta['review_after_days'] = min(int(meta.get('review_after_days') or R.STATE_DAYS), R.STATE_MAX_DAYS)
             recs[rid] = [meta, t]
-            by_id[rid] = u
+            by_id[rid] = dict(u, _stamped=bool(stamp))
             order.append(rid)
     for where, into, t, n in joins:
         if into not in recs:
@@ -242,8 +242,13 @@ def plan(cfg: C.Config, rel: str):
             closed = str(retired_on)
             meta.update(status='retired', closed_on=closed)
         if meta['first_seen'] > closed:
-            problems.append(f'{meta["migrated_from"]}: first seen {meta["first_seen"]}, after it closed ({closed}); '
-                            f'set the closing date or check the order')
+            if u.get('_stamped'):
+                problems.append(f'{meta["migrated_from"]}: dated {meta["first_seen"]} in the text, after it closed '
+                                f'({closed}); check the order of the two units')
+            else:
+                # No date in the text: git only knows when the file was committed. It held at
+                # least until its successor; nothing says since when.
+                meta['first_seen'] = closed
         meta['last_confirmed'] = min(meta['last_confirmed'], closed)
         meta.pop('governs', None)
     return [tuple(recs[i]) for i in order], kept, dropped, problems

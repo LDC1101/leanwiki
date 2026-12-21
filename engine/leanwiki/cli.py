@@ -195,6 +195,10 @@ def parser() -> argparse.ArgumentParser:
     sub.add_parser('status', help='the wiki\'s health')
     sub.add_parser('guard', help='Claude Code PreToolUse hook')
 
+    p = sub.add_parser('merge-record', help='git merge driver for records, tasks, decisions (set up by init)')
+    p.add_argument('base'); p.add_argument('ours'); p.add_argument('theirs'); p.add_argument('path')
+    p = sub.add_parser('merge-view', help='git merge driver for generated files (set up by init)')
+    p.add_argument('base'); p.add_argument('ours'); p.add_argument('theirs'); p.add_argument('path')
     p = sub.add_parser('scan', help='what the agents read, what is too heavy for git')
     p.add_argument('target', nargs='?', default='.')
     p = sub.add_parser('init', help='set a repo up as a LeanWiki')
@@ -217,6 +221,12 @@ def main(argv=None) -> int:
     a = parser().parse_args(argv)
     if a.cmd == 'guard':
         return G.main()
+    if a.cmd == 'merge-record':
+        from . import merge as MG
+        return MG.record(a.base, a.ours, a.theirs, a.path)
+    if a.cmd == 'merge-view':
+        from . import merge as MG
+        return MG.view(a.base, a.ours, a.theirs, a.path)
     if a.cmd == 'scan':
         from . import scan as SC
         return SC.main(a.target)

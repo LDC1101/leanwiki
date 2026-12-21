@@ -122,36 +122,33 @@ class Store:
                     self.repointed.append(rid)
 
     def findings(self) -> list:
-        """Findings for the registry as it would stand after the pending writes."""
+        """Findings for the registry as it would stand after the pending writes, checked in memory:
+        each pending record is rendered and parsed back, so what is checked is what will be written."""
         self.repoint()
         gone = set(self.moves())
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp = Path(tmp)
-            for r in self.records.values():
-                if r.id in self.pending:
-                    continue
-                dst = tmp / r.rel
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(r.path, dst)
-            for meta, body in self.pending.values():
-                try:
-                    rel = R.record_rel(meta)
-                except ValueError as e:
-                    return [str(e)]
-                dst = tmp / rel
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                dst.write_text(R.render_record(meta, body), encoding='utf-8')
-            records, problems = R.load(tmp)
-            tracked = R.tracked_paths(self.cfg.root, untracked=True)
-            if tracked is not None:
-                tracked = (tracked | {R.record_rel(m) for m, _ in self.pending.values()}) - gone
-            sim = C.Config(**{**self.cfg.__dict__, 'root': tmp})
-            sim.storage = self.cfg.storage
-            found = R.check_records(records, problems, sim, tracked=tracked)
-            return [f.replace(str(tmp) + '/', '') for f in found]
+        records = [r for r in self.records.values() if r.id not in self.pending]
+        for meta, body in self.pending.values():
+            try:
+                rel = R.record_rel(meta)
+            except ValueError as e:
+                return [str(e)]
+            m, b = R.parse(R.render_record(meta, body))
+            records.append(R.Record(path=self.cfg.path(rel), rel=rel, meta=m, body=b))
+        tracked = R.tracked_paths(self.cfg.root, untracked=True)
+        if tracked is not None:
+            tracked = (tracked | {R.record_rel(m) for m, _ in self.pending.values()}) - gone
+        return R.check_records(records, [], self.cfg, tracked=tracked)
+
+    def baseline(self) -> set:
+        """Findings the registry already has before this write (left by a merge, say): a write is
+        refused only for what it adds, so one broken record never blocks every other write."""
+        records = list(self.records.values())
+        self._tracked = R.tracked_paths(self.cfg.root, untracked=True)
+        return set(R.check_records(records, [], self.cfg, tracked=self._tracked))
 
     def commit(self, events: list) -> int:
-        findings = self.findings()
+        before = self.baseline()
+        findings = [f for f in self.findings() if f not in before]
         touched = set(self.pending) - set(self.repointed)
         relevant = [f for f in findings if any(i in f for i in touched)] or findings
         if findings:
@@ -219,9 +216,24 @@ def _meta(store: Store, *, title: str, domains: list, source: list, scope: Optio
         days = min(int(days or R.STATE_DAYS), R.STATE_MAX_DAYS)
     if days:
         meta['review_after_days'] = int(days)
-    if meta['id'] in store.records or meta['id'] in store.pending:
-        raise Refused(f'id "{meta["id"]}" exists; pass --id with another one')
+    taken = lambda i: i in store.records or i in store.pending  # noqa: E731
+    if taken(meta['id']):
+        if rid:
+            raise Refused(f'id "{meta["id"]}" exists; pass --id with another one')
+        meta['id'] = unique(meta['id'], taken)
     return meta
+
+
+def unique(base: str, taken) -> str:
+    """An id made from a title that is already taken (a price back at an earlier value, a lesson
+    learned twice) gets the day, then a number: ids are never reused."""
+    day = R.today().isoformat()
+    candidate = f'{base[:69]}-{day}'
+    n = 2
+    while taken(candidate):
+        candidate = f'{base[:66]}-{day}-{n}'
+        n += 1
+    return candidate
 
 
 def show_similar(store: Store, text: str, governs: Optional[str] = None, k: int = 5) -> list:

@@ -165,6 +165,128 @@ def doc_edit_outside_block(cfg: C.Config, rel: str) -> bool:
     return outside(head) != outside(now)
 
 
+# ── after a merge: two people answered the same question ──────────────────────
+
+def merge_twins(cfg: C.Config) -> list:
+    """One id in two files after a merge (one clone closed the record, the other kept or confirmed
+    it; or two clones filed the same claim under different domains). The two copies become one:
+    fields merged as the record merge does (a closed status wins, sources joined, the later
+    confirmation kept), the copy in the record's own place kept, the other removed, citations
+    repointed. Nothing is lost: both copies' content is in the one that stays."""
+    from . import merge as MG
+    from . import ledger as L
+    records, problems = R.load(cfg.root)
+    if problems:
+        return []
+    by = {}
+    for r in records:
+        by.setdefault(r.id, []).append(r)
+    twins = {i: rs for i, rs in by.items() if len(rs) > 1}
+    if not twins:
+        return []
+    events, _ = L.read(cfg.root)
+    moved = {}
+    for rid, rs in sorted(twins.items()):
+        closed = [r for r in rs if r.status != 'current']
+        rs = sorted(rs, key=lambda r: (r.status == 'current', str(r.meta.get('first_seen')), r.rel))
+        primary = closed[0] if closed else rs[0]
+        meta, body = dict(primary.meta), primary.body
+        for other in rs:
+            if other is primary:
+                continue
+            for key in dict.fromkeys(list(meta) + list(other.meta)):
+                value = MG._field(key, None, meta.get(key), other.meta.get(key))
+                if value is not None:
+                    meta[key] = value
+            if other.body.strip() and other.body.strip() not in body:
+                body = body.rstrip('\n') + '\n\n' + other.body.strip()
+        target = cfg.path(R.record_rel(meta))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(R.render_record(meta, body), encoding='utf-8')
+        for r in rs:
+            if r.path != target and r.path.exists():
+                moved[r.rel] = target.relative_to(cfg.root).as_posix()
+                r.path.unlink()
+    if moved:
+        for r in R.load(cfg.root)[0]:
+            src = [moved.get(str(s), s) if not R.TYPED_SOURCE.match(str(s)) else s for s in r.meta.get('source') or []]
+            if src != list(r.meta.get('source') or []):
+                r.path.write_text(R.render_record(dict(r.meta, source=src), r.body), encoding='utf-8')
+        L.append(cfg.root, [{'event': 'edit', 'record': rid, 'evidence': [f'{C.LEDGER}'],
+                             'note': 'two copies of one record after a merge, joined into one'} for rid in sorted(twins)])
+    return sorted(twins)
+
+
+def reconcile(cfg: C.Config) -> list:
+    """When two clones each wrote the current answer to one `governs` question, the merge holds two.
+    The newer stays current (first seen later, then written later); the older is superseded by it,
+    linked both ways. Each case is noted for the next session, with the command to reverse it.
+    Returns the questions reconciled."""
+    from . import ledger as L
+    records, problems = R.load(cfg.root)
+    if problems:
+        return []
+    events, _ = L.read(cfg.root)
+    order = {}
+    for i, ev in enumerate(events):
+        order[ev.get('record')] = i
+    by_key = {}
+    for r in records:
+        if r.status == 'current' and r.meta.get('governs'):
+            by_key.setdefault(r.meta['governs'], []).append(r)
+    store = W.Store(cfg)
+    done = []
+    for key, rs in sorted(by_key.items()):
+        if len(rs) < 2:
+            continue
+        rs = sorted(rs, key=lambda r: (str(r.meta.get('first_seen')), order.get(r.id, -1), r.id))
+        winner = rs[-1]
+        wmeta = dict(store.pending.get(winner.id, (winner.meta, winner.body))[0])
+        for loser in rs[:-1]:
+            closed = max(str(winner.meta.get('first_seen')), str(loser.meta.get('first_seen')))
+            lmeta = dict(loser.meta, status='superseded', superseded_by=winner.id, closed_on=closed)
+            lmeta['last_confirmed'] = min(str(lmeta.get('last_confirmed')), closed)
+            store.put(lmeta, loser.body)
+            wmeta['supersedes'] = list(dict.fromkeys(list(wmeta.get('supersedes') or []) + [loser.id]))
+        store.put(wmeta, winner.body)
+        done.append((key, winner.id, [r.id for r in rs[:-1]]))
+    # A record each side superseded with its own successor: keep only the links that hold both ways.
+    pending = {i: m for i, (m, _) in store.pending.items()}
+    for r in records:
+        meta = dict(pending.get(r.id, r.meta))
+        targets = list(meta.get('supersedes') or [])
+        if not targets:
+            continue
+        def back(t):
+            tm = pending.get(t) or next((x.meta for x in records if x.id == t), {})
+            return tm.get('superseded_by')
+        keep = [t for t in targets if back(t) == r.id]
+        if keep != targets:
+            if keep:
+                meta['supersedes'] = keep
+            else:
+                meta.pop('supersedes', None)
+            store.put(meta, store.pending.get(r.id, (None, r.body))[1])
+    if not store.pending:
+        return []
+    events = [{'event': 'supersede', 'record': w, 'supersedes': losers,
+               'evidence': [f'commit: {R.git(cfg.root, "rev-parse", "--short=12", "HEAD").stdout.decode().strip()}'],
+               'note': f'two current answers to {key} after a merge; the newer one was kept'}
+              for key, w, losers in done] or [{'event': 'edit', 'record': next(iter(store.pending)),
+                                               'evidence': ['commit: 0000000'], 'note': 'supersession links repaired after a merge'}]
+    import contextlib
+    import io
+    with contextlib.redirect_stdout(io.StringIO()):
+        code = store.commit(events)
+    if code != 0:
+        return []
+    for key, w, losers in done:
+        set_note(cfg, f'merge:{key}', f'two people answered {key} at the same time; the newer answer `{w}` was kept and '
+                                      f'{", ".join(losers)} closed',
+                 f'if an older one was right: python3 .leanwiki/lw.py supersede {w} --title … --source …')
+    return [k for k, _, _ in done]
+
+
 # ── the run ───────────────────────────────────────────────────────────────────
 
 def main(cfg: C.Config, apply: bool = False, commit: bool = False, quiet: bool = False) -> int:
@@ -195,6 +317,10 @@ def main(cfg: C.Config, apply: bool = False, commit: bool = False, quiet: bool =
         print('upkeep: records do not parse:\n  ' + '\n  '.join(problems))
         return 1
 
+    twins = merge_twins(cfg) if apply else []
+    reconciled = (reconcile(cfg) if apply else []) + twins
+    if reconciled:
+        records, _ = R.load(cfg.root)
     due = state_due(records)
     resolved = T.resolvable(cfg)
     tasks, _ = T.load(cfg.root)
@@ -242,7 +368,8 @@ def main(cfg: C.Config, apply: bool = False, commit: bool = False, quiet: bool =
             what = ', '.join(x for x in (
                 f'retire {len(retired)} unconfirmed state record(s)' if retired else '',
                 f'close {len(closed)} task(s) on their evidence' if closed else '',
-                f'unrank {len(unranked)} idle task(s)' if unranked else '')
+                f'unrank {len(unranked)} idle task(s)' if unranked else '',
+                f'reconcile {len(reconciled)} question(s) answered twice in a merge' if reconciled else '')
                 if x)
             message = f'LeanWiki upkeep: {what + "; " if what else ""}views and ledger'
             previous = os.environ.get('LEANWIKI_POSTCOMMIT')

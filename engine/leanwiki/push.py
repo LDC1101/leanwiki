@@ -84,6 +84,9 @@ def main(cfg: C.Config, background: bool = False, quiet: bool = False) -> int:
                            'git pull --rebase; a conflict in a generated file is solved with `lw.py generate`, '
                            'a conflict in the ledger by keeping both sides\' lines; then git push')
                 return 1
+            # The generated files kept one side while rebasing: render them from the merged records.
+            from . import upkeep as UK
+            UK.main(cfg, commit=True, quiet=True)
         code, out = _out(cfg, 'push', '--quiet', remote, 'HEAD')
         if code != 0:
             U.set_note(cfg, KEY, f'the push was refused: {out.splitlines()[-1] if out else "no reason given"}',
