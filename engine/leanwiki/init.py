@@ -209,6 +209,14 @@ def main(target: Optional[str], *, name: Optional[str] = None, domains: Optional
             MG.register(root)
             return 0
         done = []
+        foreign = [rel for rel in C.GENERATED if (root / rel).is_file() and not V.MARKER_RE.search(
+            (root / rel).read_text(encoding='utf-8', errors='replace')[:300])]
+        if foreign:
+            raise SetupError(f'{", ".join(foreign)} already exist{"s" if len(foreign) == 1 else ""} and LeanWiki did not '
+                             f'write {"it" if len(foreign) == 1 else "them"}; setup would overwrite '
+                             f'{"it" if len(foreign) == 1 else "them"} with a generated file. Rename or move '
+                             f'{"it" if len(foreign) == 1 else "them"} first (a migration can turn the content into records). '
+                             f'Nothing was changed')
         if not (root / C.CONFIG_NAME).exists():
             if not domains:
                 raise SetupError('name the domains this project knows about: --domains product,sales,operations')

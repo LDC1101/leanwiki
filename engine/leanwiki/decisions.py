@@ -36,6 +36,8 @@ def load(root: Path):
     if not base.exists():
         return out, problems
     for path in sorted(base.glob('*.md')):
+        if not path.read_text(encoding='utf-8', errors='replace').startswith('---\n'):
+            continue                    # the repo's own file, not a LeanWiki one: a document the search covers
         if path.name == 'INDEX.md' or path.name.startswith('.') or R.SENTINEL.match(path.name):
             continue
         rel = path.relative_to(root).as_posix()

@@ -117,15 +117,24 @@ def _matches(rel: str, globs: list) -> bool:
     return any(fnmatch.fnmatch(rel, g) or (g.startswith('**/') and fnmatch.fnmatch(rel, g[3:])) for g in globs)
 
 
+def own(cfg: C.Config, rel: str) -> bool:
+    """A task or decision file LeanWiki wrote (it starts with frontmatter), not the repo's own."""
+    try:
+        return cfg.path(rel).read_text(encoding='utf-8', errors='replace').startswith('---\n')
+    except OSError:
+        return False
+
+
 def documents(cfg: C.Config):
     """(rel, where) for the Markdown files the search covers: tracked or new, never ignored ones."""
     out = R.git(cfg.root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard')
     files = [p for p in out.stdout.decode('utf-8', 'replace').split('\0') if p] if out.returncode == 0 else []
     skip = set(C.GENERATED)
     for rel in sorted(set(files)):
-        if rel in skip or rel.startswith((C.KNOWLEDGE + '/', C.ENGINE_DIR + '/', C.TASKS + '/', C.DECISIONS + '/')) \
-                or not rel.endswith('.md'):
+        if rel in skip or rel.startswith((C.KNOWLEDGE + '/', C.ENGINE_DIR + '/')) or not rel.endswith('.md'):
             continue
+        if rel.startswith((C.TASKS + '/', C.DECISIONS + '/')) and own(cfg, rel):
+            continue                                    # a LeanWiki task or decision: indexed as one, below
         if _matches(rel, cfg.search['history']):
             yield rel, 'history'
         elif _matches(rel, cfg.search['live']):
@@ -169,8 +178,10 @@ def search(cfg: C.Config, text: str, k: int = 8, where: Optional[set] = None,
     on = as_of.isoformat() if as_of else None
     rows = sorted(rows, key=lambda row: row[2] == 'ledger')     # the ledger backs a hit up; it comes last
     rows = newer_first(rows)
-    out = []
+    out, seen = [], set()
     for path, line, kind, status, day, title, rid, first, closed, snip, score in rows:
+        if path in seen:
+            continue                    # a long file's other sections would crowd out every other file
         if where and kind not in where:
             continue
         if on:
@@ -179,6 +190,7 @@ def search(cfg: C.Config, text: str, k: int = 8, where: Optional[set] = None,
                     continue
             elif day and day > on:
                 continue
+        seen.add(path)
         out.append({'path': path, 'line': line, 'kind': kind, 'status': status, 'date': day,
                     'title': title, 'id': rid, 'snippet': re.sub(r'\s+', ' ', snip), 'score': round(score, 3)})
         if len(out) >= k:

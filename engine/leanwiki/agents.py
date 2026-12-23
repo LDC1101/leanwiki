@@ -34,14 +34,31 @@ def command(cfg: C.Config, prompt: str, settings_path: Path) -> list:
 
 
 def run(cfg: C.Config, prompt: str, settings_path: Path, cwd: Optional[Path] = None,
-        timeout: int = 3600) -> dict:
-    """{'output', 'code', 'seconds'} for one agent run. A missing agent command is code 127."""
+        timeout: int = 3600, measure: bool = False) -> dict:
+    """{'output', 'code', 'seconds'} for one agent run. A missing agent command is code 127.
+    With `measure`, and Claude Code as the agent, the run reports what it cost as well: tokens read
+    and written, turns, cost."""
     start = time.time()
+    cmd = command(cfg, prompt, settings_path)
+    json_out = measure and Path(cmd[0]).name == 'claude' and '--output-format' in cmd
+    if json_out:
+        cmd[cmd.index('--output-format') + 1] = 'json'
     try:
-        out = subprocess.run(command(cfg, prompt, settings_path), cwd=cwd or cfg.root, capture_output=True,
-                             text=True, timeout=timeout)
-        return {'output': out.stdout.strip(), 'error': out.stderr.strip()[-2000:], 'code': out.returncode,
-                'seconds': round(time.time() - start, 1)}
+        out = subprocess.run(cmd, cwd=cwd or cfg.root, capture_output=True, text=True, timeout=timeout)
+        res = {'output': out.stdout.strip(), 'error': out.stderr.strip()[-2000:], 'code': out.returncode,
+               'seconds': round(time.time() - start, 1)}
+        if json_out:
+            try:
+                data = json.loads(out.stdout)
+                u = data.get('usage') or {}
+                res.update(output=str(data.get('result') or ''), turns=data.get('num_turns'),
+                           cost_usd=data.get('total_cost_usd'),
+                           tokens_in=(u.get('input_tokens') or 0) + (u.get('cache_read_input_tokens') or 0)
+                           + (u.get('cache_creation_input_tokens') or 0),
+                           tokens_out=u.get('output_tokens'))
+            except ValueError:
+                pass
+        return res
     except FileNotFoundError:
         return {'output': '', 'error': f'agent command not found: {cfg.agent[0]}', 'code': 127, 'seconds': 0}
     except subprocess.TimeoutExpired:

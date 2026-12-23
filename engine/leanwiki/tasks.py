@@ -69,6 +69,8 @@ def load(root: Path):
     if not base.exists():
         return tasks, problems
     for path in sorted(base.rglob('*.md')):
+        if not path.read_text(encoding='utf-8', errors='replace').startswith('---\n'):
+            continue                    # the repo's own file, not a LeanWiki one: a document the search covers
         parts = path.relative_to(base).parts
         if path.name == 'TASKS.md' or path.name.startswith('.'):
             continue

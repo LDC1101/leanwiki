@@ -58,6 +58,18 @@ class Setup(Wiki):
         self.assertEqual((copy / 'draft.md').read_text(), 'work in progress\n')
         self.assertIn('backup of the repo as it was', out.stdout)
 
+    def test_init_stops_before_overwriting_a_file_it_did_not_write(self):
+        other = self.root.parent / 'has-state'
+        other.mkdir()
+        self.git('init', '-q', str(other))
+        (other / 'STATE.md').write_text('# Our own state file\n')
+        out = self.run_lw(str(LW), 'init', str(other), '--domains', 'product', raw=True)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn('STATE.md already exists and LeanWiki did not write it', out.stdout)
+        self.assertEqual((other / 'STATE.md').read_text(), '# Our own state file\n')
+        self.assertFalse((other / 'leanwiki.yaml').exists())
+        self.assertFalse(list(self.root.parent.glob('has-state-before-leanwiki-*')))
+
     def test_init_refuses_a_folder_that_is_not_a_git_repo(self):
         plain = self.root.parent / 'plain'
         plain.mkdir()
@@ -118,6 +130,16 @@ class Search(Wiki):
     def test_a_record_written_a_second_ago_is_found(self):
         self.add('Decaf is roasted on Mondays', 'product')
         self.assertTrue(any(h['id'] == 'decaf-is-roasted-on-mondays' for h in self.hits('decaf')))
+
+    def test_a_long_file_takes_one_place_and_the_repos_own_decision_files_are_searched(self):
+        (self.root / 'decisions' / 'resolved').mkdir(parents=True, exist_ok=True)
+        (self.root / 'decisions' / 'resolved' / 'DR-1-carrier.md').write_text('# DR-1\n\nThe carrier for wholesale pallets is Nordfracht.\n')
+        (self.root / 'docs' / 'long.md').write_text(''.join(f'## Part {i}\n\nWholesale pallets, note {i}.\n\n' for i in range(10)))
+        self.commit('A decision file of the repo and a long document')
+        paths = [h['path'] for h in self.hits('wholesale pallets carrier', '-k', '5')]
+        self.assertEqual(len(paths), len(set(paths)), paths)
+        self.assertIn('decisions/resolved/DR-1-carrier.md', paths)
+        self.lw('check')
 
     def test_nothing_found_says_so(self):
         out = self.run_lw('search', 'zeppelin')

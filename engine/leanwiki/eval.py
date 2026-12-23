@@ -36,6 +36,9 @@ from . import search as S
 from . import views as V
 
 RESULTS = 'eval/results'
+PLAIN = ('Answer this question about the project in this repository, from the repository only.\n\n{question}\n\n'
+         'Answer in two or three sentences and name the file the answer comes from. If the repository does not say, '
+         'answer "not in the repo".')
 KINDS = ('fact', 'decision', 'learning', 'task', 'history')
 
 
@@ -138,15 +141,18 @@ def run(cfg: C.Config, ref: str = 'HEAD', retrieval_only: bool = False, only: Op
         return 1
     tmp, tree = _worktree(cfg, sha)
     try:
-        tcfg = C.load(tree)
+        # A commit from before the setup has no LeanWiki: the same question, asked of the repo as it was.
+        plain = not (tree / C.CONFIG_NAME).exists()
+        tcfg = cfg if plain else C.load(tree)
         settings = A.settings(cfg, 'eval', A.READ_TOOLS + ['Bash(python3 .leanwiki/lw.py search:*)'])
         rows = []
         for c in cases:
-            row = {'id': c['id'], 'kind': c['kind'], 'retrieved': retrieval(tcfg, c)}
+            row = {'id': c['id'], 'kind': c['kind'], 'retrieved': None if plain else retrieval(tcfg, c)}
             if not retrieval_only:
-                prompt = P.render('answer', tcfg, question=c['q'])
-                res = A.run(cfg, prompt, settings, cwd=tree, timeout=600)
+                prompt = PLAIN.format(question=c['q']) if plain else P.render('answer', tcfg, question=c['q'])
+                res = A.run(cfg, prompt, settings, cwd=tree, timeout=900, measure=True)
                 row.update(answer=res['output'], seconds=res['seconds'], agent_code=res['code'],
+                           **{k: res[k] for k in ('turns', 'cost_usd', 'tokens_in', 'tokens_out') if k in res},
                            **({'agent_error': res['error']} if res['code'] else {}))
                 row.update(grade_one(c, res['output']))
             rows.append(row)
@@ -156,7 +162,7 @@ def run(cfg: C.Config, ref: str = 'HEAD', retrieval_only: bool = False, only: Op
         R.git(cfg.root, 'worktree', 'remove', '--force', str(tree))
         shutil.rmtree(tmp, ignore_errors=True)
     result = {'commit': sha, 'day': R.today().isoformat(), 'key': key_hash, 'retrieval_only': retrieval_only,
-              'cases': rows}
+              'plain': plain, 'cases': rows}
     path = cfg.path(RESULTS) / f'{R.today().isoformat()}-{sha[:8]}{"-retrieval" if retrieval_only else ""}.json'
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(result, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
@@ -172,7 +178,20 @@ def summary(result: dict) -> str:
     out = f'{result["commit"][:8]}: retrieval {hit}/{sum(1 for r in rows if r.get("retrieved") is not None)}'
     if not result.get('retrieval_only'):
         out += f', answers {sum(1 for r in rows if r.get("pass"))}/{len(rows)}'
+        cost = costs(result)
+        if cost:
+            out += (f'; per question: {cost["tokens_in"]:,.0f} tokens read, {cost["turns"]:.1f} turns, '
+                    f'{cost["seconds"]:.0f} s, {cost["cost_usd"]:.3f} USD')
     return out
+
+
+def costs(result: dict) -> dict:
+    """The average cost of one question in a run, where the agent reported it."""
+    rows = [r for r in result['cases'] if r.get('tokens_in') is not None and not r.get('agent_code')]
+    if not rows:
+        return {}
+    avg = lambda k: sum(float(r.get(k) or 0) for r in rows) / len(rows)  # noqa: E731
+    return {k: avg(k) for k in ('tokens_in', 'tokens_out', 'turns', 'seconds', 'cost_usd')}
 
 
 def _load_result(cfg: C.Config, path: str) -> dict:
@@ -209,7 +228,12 @@ def compare(cfg: C.Config, before: str, after: str, allow_changed_key: bool = Fa
     old = {r['id']: r.get(field) for r in a['cases']}
     lost = [r['id'] for r in b['cases'] if old.get(r['id']) and not r.get(field)]
     gained = [r['id'] for r in b['cases'] if old.get(r['id']) is False and r.get(field)]
-    print(f'{summary(a)}  →  {summary(b)}')
+    print(f'before: {summary(a)}\nafter:  {summary(b)}')
+    ca, cb = costs(a), costs(b)
+    if ca and cb:
+        for k, label in (('tokens_in', 'tokens read'), ('turns', 'turns'), ('seconds', 'seconds'), ('cost_usd', 'cost')):
+            if ca[k]:
+                print(f'  {label:12} {ca[k]:>12,.2f} → {cb[k]:>12,.2f}  ({(cb[k] - ca[k]) / ca[k] * 100:+.0f} %)')
     for cid in lost:
         print(f'✗ lost: {cid}')
     for cid in gained:
