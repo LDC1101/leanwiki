@@ -252,6 +252,15 @@ def render_state(records: list, cfg: C.Config) -> str:
             out += ['', '## Numbers', ''] + [number(k, f) for k, f in numbers[:cap]] + more(len(numbers) - cap, 'fact list')
         if ranked:
             out += ['', "## What's next", ''] + [task(t) for t in ranked[:cap]] + more(len(ranked) - cap, 'task list')
+        open_all = [t for t in tasks if t.status in T.OPEN]
+        if open_all:
+            per = {}
+            for t in open_all:
+                per[str(t.meta.get('owner', '')).upper()] = per.get(str(t.meta.get('owner', '')).upper(), 0) + 1
+            dated = sum(1 for t in open_all if t.meta.get('due'))
+            out += ['', f'Open tasks: {len(open_all)} ({", ".join(f"{o} {n}" for o, n in sorted(per.items()))})'
+                    + (f', {dated} with a due date' if dated else '') + f'. All of them: `{C.TASKS_VIEW}`; '
+                    f'rank the ones being worked on (`{CMD} task rank <id> <n>`) so they show here.']
         if waiting:
             out += ['', '## Waiting on', ''] + [f'- {t.title}: waiting on {t.meta.get("waiting_on")} '
                                                 f'({str(t.meta.get("owner", "")).upper()}) `{t.id}`' for t in waiting[:cap]] \

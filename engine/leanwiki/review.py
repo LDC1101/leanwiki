@@ -242,21 +242,34 @@ def apply(cfg: C.Config, day: str) -> int:
         else:
             prop.setdefault('outcome', 'refused by the write path')
             skipped += 1
+    failed = 0
     for f in data.get('flags') or []:
-        if f.get('task'):
+        if f.get('task') and not str(f['task']).startswith('not created'):
             continue
         tid = f'decide-{W.slug(f["question"])[:60]}'.strip('-')
+        title = short(f['question'])
         try:
-            T.add(cfg, f['question'], str(f['owner']).lower(), [f'said: {str(f["owner"]).upper()}'], rank=1,
+            T.add(cfg, title, str(f['owner']).lower(), [f'said: {str(f["owner"]).upper()}'], rank=1,
                   body=f'{f["question"]}\n\n{f.get("why", "")}\n\nSources: {", ".join(f.get("sources") or [])}', tid=tid)
             f['task'] = tid
             flags += 1
         except W.Refused as e:
             f['task'] = f'not created: {e}'
-    data['applied'] = {'applied': applied, 'skipped': skipped, 'flags': flags}
+            failed += 1
+            print(f'! flag {f.get("id")} could not become a task ({e}); it stays in the review file')
+    data['applied'] = {'applied': applied, 'skipped': skipped, 'flags': flags, **({'flags_failed': failed} if failed else {})}
     path(cfg, day).write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=120), encoding='utf-8')
-    print(f'review {day}: {applied} applied, {skipped} skipped, {flags} flag(s) as tasks')
+    print(f'review {day}: {applied} applied, {skipped} skipped, {flags} flag(s) as tasks'
+          + (f', {failed} flag(s) NOT turned into tasks' if failed else ''))
     return 0
+
+
+def short(question: str, limit: int = 120) -> str:
+    """A task title from a flag's question: the question itself when it fits, else cut at a word."""
+    q = ' '.join(str(question).split())
+    if len(q) <= limit:
+        return q
+    return q[:limit - 1].rsplit(' ', 1)[0].rstrip(',;:') + '…'
 
 
 def ask_numbers(cfg: C.Config) -> Optional[str]:
@@ -303,7 +316,9 @@ def run(cfg: C.Config) -> int:
     paths = [p for p in (C.REVIEWS, C.KNOWLEDGE, C.TASKS, C.STATE) if cfg.path(p).exists()]
     R.git(cfg.root, 'add', '-A', '--', *paths)
     message = (f'Weekly review {day}: {counts.get("applied", 0)} applied, {counts.get("skipped", 0)} skipped, '
-               f'{counts.get("flags", 0)} flag(s)' + (', numbers asked' if asked else ''))
+               f'{counts.get("flags", 0)} flag(s)' + (f', {counts["flags_failed"]} flag(s) left in the review file'
+                                                    if counts.get('flags_failed') else '')
+               + (', numbers asked' if asked else ''))
     done = R.git(cfg.root, 'commit', '-q', '-m', message)
     if done.returncode != 0:
         print('review: the commit was refused:\n' + (done.stdout + done.stderr).decode('utf-8', 'replace')[-800:])

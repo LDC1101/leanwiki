@@ -63,6 +63,15 @@ class Review(WithAgent):
         self.assertIn('Bash(rm:*)', perms['deny'])
         self.assertTrue(any(r.startswith('Edit(//') and r.endswith('reviews/2026-12-20.yaml)') for r in perms['allow']))
 
+    def test_a_long_flag_question_still_becomes_a_task(self):
+        question = ('Does adopting the new record format supersede the old page template and the earlier decision '
+                    'against frontmatter, and if so, should a new decision record that explicitly?')
+        self.env['FAKE_FLAGS'] = json.dumps([{'id': 'f01', 'question': question, 'owner': 'ab', 'why': 'w', 'sources': []}])
+        self.lw('review', 'run')
+        tasks = list((self.root / 'tasks').glob('decide-*.md'))
+        self.assertEqual(len(tasks), 1)
+        self.assertIn(question, tasks[0].read_text())
+
     def test_a_dropped_proposal_and_a_stale_fingerprint_are_not_applied(self):
         self.env['FAKE_PROPOSALS'] = json.dumps([{
             'id': 'p01', 'kind': 'learning', 'action': 'retire', 'records': ['wholesale-orders-go-out-on-tuesdays'],

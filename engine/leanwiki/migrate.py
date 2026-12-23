@@ -234,7 +234,9 @@ def plan(cfg: C.Config, rel: str):
                 tid = W.unique(tid, lambda i: i in taken)
             taken.add(tid)
             stamp = DATE.search(t) or DATE.search(heads.get(n, ''))
-            opened = min(stamp.group(1) if stamp else R.today().isoformat(), R.today().isoformat())
+            seen = sorted(d for d in (days.get(i) for i in range(n, n + t.count('\n') + 1)) if d)
+            opened = stamp.group(1) if stamp else (seen[0].isoformat() if seen else R.today().isoformat())
+            opened = min(opened, R.today().isoformat())
             status = u.get('status') or 'open'
             meta = {'id': tid, 'title': str(u['title']).strip(), 'status': status, 'owner': str(u['owner']).lower(),
                     'done_when': clauses, 'opened': opened}
@@ -244,7 +246,10 @@ def plan(cfg: C.Config, rel: str):
                 meta['priority'] = int(u['rank'])
             if status not in T.OPEN:
                 meta.update(closed_on=max(opened, str(u.get('closed_on') or opened)), evidence=[f'{rel}:{n}'])
-            tasks.append((meta, t))
+            body = t
+            if u.get('note'):
+                body = f'{t}\n\n## Notes\n\n- {opened}: {" ".join(str(u["note"]).split())} (at the migration)'
+            tasks.append((meta, body))
         else:
             if not u.get('title') or not u.get('domain'):
                 problems.append(f'{where}: a record needs a title (the claim in one sentence) and a domain')

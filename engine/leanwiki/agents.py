@@ -23,7 +23,7 @@ def settings(cfg: C.Config, name: str, allow: list, edit: Optional[list] = None)
     """Write the permission file for one job and return its path. Paths are absolute (`//…`):
     a relative rule would resolve from the settings file's folder, not the repo."""
     root = cfg.root.as_posix()
-    rules = list(allow) + [f'Edit(/{root}/{p})' for p in (edit or [])] + [f'Write(/{root}/{p})' for p in (edit or [])]
+    rules = list(allow) + [f'Edit(/{root}/{p})' for p in (edit or [])]   # Edit rules cover every file-editing tool
     path = W.local_dir(cfg) / f'{name}-settings.json'
     path.write_text(json.dumps({'permissions': {'allow': rules, 'deny': DENY}}, indent=1), encoding='utf-8')
     return path
