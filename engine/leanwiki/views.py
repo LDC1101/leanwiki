@@ -50,11 +50,13 @@ def _newest(rs: list) -> list:
 
 
 def _entry(r: R.Record) -> str:
-    """A record as it reads in a view: its own text, then its id."""
+    """A record as it reads in a view: its title, its own text, then its id."""
     body = r.body.strip('\n')
-    if not re.match(r'^([-*]|\d+\.)\s|^\*\*', body):
-        body = f'**{r.title}.** {body}'
-    return f'{body} <!--{r.id}-->'
+    if body.startswith((r.title, f'**{r.title}')):
+        return f'{body} <!--{r.id}-->'
+    if '\n' in body or re.match(r'^([-*]|\d+\.)\s|^\*\*', body):
+        return f'**{r.title}**\n{body} <!--{r.id}-->'
+    return f'**{r.title}.** {body} <!--{r.id}-->'
 
 
 def _line(r: R.Record) -> str:

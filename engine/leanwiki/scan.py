@@ -42,6 +42,36 @@ def loaded(root: Path) -> list:
     return out
 
 
+def hook_commands(root: Path) -> list:
+    """The commands of the repo's SessionStart hooks (Claude Code): their output is loaded too."""
+    import json
+    out = []
+    for name in ('settings.json', 'settings.local.json'):
+        try:
+            data = json.loads((root / '.claude' / name).read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        for group in (data.get('hooks') or {}).get('SessionStart') or []:
+            for h in group.get('hooks') or []:
+                if h.get('command') and 'leanwiki' not in h['command'] and '.leanwiki' not in h['command']:
+                    out.append(h['command'])
+    return out
+
+
+def hook_files(root: Path) -> list:
+    """Tracked files a SessionStart hook prints, as far as its command (or the script it runs) names them."""
+    names = []
+    for cmd in hook_commands(root):
+        text = cmd
+        plain = cmd.replace('${CLAUDE_PROJECT_DIR}', '').replace('$CLAUDE_PROJECT_DIR', '').replace('"', '')
+        for word in re.findall(r'[\w./-]+\.(?:sh|py)', plain):
+            path = root / word.lstrip('/')
+            if path.is_file():
+                text += '\n' + path.read_text(encoding='utf-8', errors='replace')
+        names += re.findall(r'(?<![\w/.-])((?:[\w-]+/)*[\w.-]+\.md)\b', text)
+    return [n for n in dict.fromkeys(names) if (root / n).is_file()]
+
+
 def main(target: str = '.') -> int:
     out = R.git(Path(target).resolve(), 'rev-parse', '--show-toplevel')
     if out.returncode != 0:
@@ -53,10 +83,18 @@ def main(target: str = '.') -> int:
     start = loaded(root)
     md = sorted(((f, (root / f).stat().st_size) for f in files if f.endswith('.md')), key=lambda x: -x[1])
     total = sum(s for f, s in md if f in start)
-    print(f'Loaded by every session: {total / 1024:.1f} KB in {len(start)} file(s)')
+    hooked = hook_files(root)
+    hook_kb = sum((root / f).stat().st_size for f in hooked if f not in start) / 1024
+    print(f'Loaded by every session: {(total / 1024) + hook_kb:.1f} KB in {len(set(start) | set(hooked))} file(s)')
     for f in start:
         size = (root / f).stat().st_size if (root / f).is_file() else 0
         print(f'  {size / 1024:7.1f} KB  {f}')
+    for f in hooked:
+        if f not in start:
+            print(f'  {(root / f).stat().st_size / 1024:7.1f} KB  {f}   (printed by a SessionStart hook)')
+    for cmd in hook_commands(root) if not hooked else []:
+        if True:
+            print(f'  ?          a SessionStart hook runs `{cmd[:90]}`: its output is loaded too')
     print(f'\nMarkdown files: {len(md)}, {sum(s for _, s in md) / 1024:.0f} KB. The largest:')
     for f, s in md[:15]:
         print(f'  {s / 1024:7.1f} KB  {f}' + ('   (loaded at start)' if f in start else ''))

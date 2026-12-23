@@ -43,7 +43,7 @@ BULLET = re.compile(r'^(\s*)([-*+]|\d+[.)])\s')
 RULE = re.compile(r'^\s*([-*_]\s*){3,}$')
 TABLE_RULE = re.compile(r'^\|[\s:|-]+\|?\s*$')
 DATE = re.compile(r'\b(20\d\d-\d\d-\d\d)\b')
-ACTIONS = ('record', 'join', 'keep', 'drop')
+ACTIONS = ('record', 'join', 'keep', 'drop', 'task')
 
 
 def unit_hash(text: str) -> str:
@@ -63,7 +63,19 @@ def split(text: str) -> list:
         buf, mode = [], None
 
     table_head = False
+    fence = None
     for n, line in enumerate(lines, 1):
+        if fence is not None:                    # inside a fenced code block: one unit, nothing parsed
+            buf.append(line)
+            if line.strip().startswith(fence):
+                fence = None
+                flush()
+            continue
+        if line.strip().startswith(('```', '~~~')):
+            flush()
+            fence = line.strip()[:3]
+            buf, start, mode = [line], n, 'code'
+            continue
         if not line.strip():
             flush()
             table_head = False
@@ -98,6 +110,18 @@ def split(text: str) -> list:
 
 def units(text: str) -> list:
     return [(n, t) for kind, n, t in split(text) if kind == 'unit']
+
+
+def sections(text: str) -> dict:
+    """{line of a unit: the nearest heading above it}: shown to the classifier, and a date in it
+    dates the unit when the unit itself has none (a memory file often dates its sections)."""
+    out, heading = {}, ''
+    for kind, n, t in split(text):
+        if kind == 'structure' and HEADING.match(t):
+            heading = t.lstrip('#').strip()
+        elif kind == 'unit':
+            out[n] = heading
+    return out
 
 
 def overlay_path(cfg: C.Config, rel: str) -> Path:
@@ -143,10 +167,12 @@ def skeleton(cfg: C.Config, rel: str) -> int:
         data = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
         old = {u.get('unit'): u for u in data.get('units') or [] if isinstance(u, dict)}
     entries = []
+    heads = sections(text)
     for n, t in units(text):
         h = unit_hash(t)
-        keep = {k: v for k, v in old.get(h, {}).items() if k not in ('unit', 'line', 'text')}
-        entries.append({'unit': h, 'line': n, 'text': t, **(keep or {'action': ''})})
+        keep = {k: v for k, v in old.get(h, {}).items() if k not in ('unit', 'line', 'section', 'text')}
+        entries.append({'unit': h, 'line': n, **({'section': heads[n]} if heads.get(n) else {}), 'text': t,
+                        **(keep or {'action': ''})})
     data = {'file': rel, 'commit': head_sha(cfg)[:12],
             'note': 'Give every unit an action: record (title, domain), join (into), keep, drop (reason). '
                     f'Then `{V.CMD} migrate check {rel}` until it reports 0 lost, 0 findings.',
@@ -161,7 +187,8 @@ def skeleton(cfg: C.Config, rel: str) -> int:
 # ── the plan an overlay describes ─────────────────────────────────────────────
 
 def plan(cfg: C.Config, rel: str):
-    """(records [(meta, body)], kept units, dropped units, problems) for a file and its overlay."""
+    """(records [(meta, body)], kept units, dropped units, problems, extra) for a file and its overlay.
+    extra: {'tasks': [(meta, body)], 'why': {record id: the reason it was retired at migration}}."""
     text = committed_text(cfg, rel)
     path = overlay_path(cfg, rel)
     if not path.exists():
@@ -170,8 +197,11 @@ def plan(cfg: C.Config, rel: str):
     by = {u.get('unit'): u for u in data.get('units') or [] if isinstance(u, dict)}
     problems, recs, order, kept, dropped = [], {}, [], [], []
     days = blame_days(cfg, rel)
+    heads = sections(text)
     sha = head_sha(cfg)
-    joins, by_id = [], {}
+    joins, by_id, tasks, why = [], {}, [], {}
+    from . import tasks as T
+    taken = {t.id for t in T.load(cfg.root)[0]}
     for n, t in units(text):
         u = by.get(unit_hash(t))
         where = f'{rel}:{n}'
@@ -180,7 +210,7 @@ def plan(cfg: C.Config, rel: str):
             continue
         act = u.get('action') or ''
         if act not in ACTIONS:
-            problems.append(f'{where}: no action (record, join, keep or drop)')
+            problems.append(f'{where}: no action (record, join, keep, drop or task)')
             continue
         if act == 'keep':
             kept.append((n, t))
@@ -190,6 +220,31 @@ def plan(cfg: C.Config, rel: str):
             dropped.append((n, t))
         elif act == 'join':
             joins.append((where, u.get('into'), t, n))
+        elif act == 'task':
+            if not u.get('title') or not u.get('owner') or not u.get('done_when'):
+                problems.append(f'{where}: a task needs a title, an owner and done_when (file:, commit:, decision:, said:, mail:)')
+                continue
+            try:
+                clauses = T.clauses(u['done_when'] if isinstance(u['done_when'], list) else [u['done_when']])
+            except W.Refused as e:
+                problems.append(f'{where}: {e}')
+                continue
+            tid = u.get('id') or W.slug(u['title'])
+            if tid in taken:
+                tid = W.unique(tid, lambda i: i in taken)
+            taken.add(tid)
+            stamp = DATE.search(t) or DATE.search(heads.get(n, ''))
+            opened = min(stamp.group(1) if stamp else R.today().isoformat(), R.today().isoformat())
+            status = u.get('status') or 'open'
+            meta = {'id': tid, 'title': str(u['title']).strip(), 'status': status, 'owner': str(u['owner']).lower(),
+                    'done_when': clauses, 'opened': opened}
+            if u.get('due'):
+                meta['due'] = str(u['due'])
+            if status in T.OPEN and u.get('rank'):
+                meta['priority'] = int(u['rank'])
+            if status not in T.OPEN:
+                meta.update(closed_on=max(opened, str(u.get('closed_on') or opened)), evidence=[f'{rel}:{n}'])
+            tasks.append((meta, t))
         else:
             if not u.get('title') or not u.get('domain'):
                 problems.append(f'{where}: a record needs a title (the claim in one sentence) and a domain')
@@ -200,14 +255,14 @@ def plan(cfg: C.Config, rel: str):
                 continue
             lines = range(n, n + t.count('\n') + 1)
             seen = sorted(d for d in (days.get(i) for i in lines) if d)
-            stamp = DATE.search(t)
+            stamp = DATE.search(t) or DATE.search(heads.get(n, ''))
             first = stamp.group(1) if stamp else (seen[0].isoformat() if seen else R.today().isoformat())
             on = R.today().isoformat()
             first = min(first, on)                    # a clock behind git's never dates a record ahead
             last = max(first, min(seen[-1].isoformat(), on)) if seen else first
             meta = {'id': rid, 'title': str(u['title']).strip(), 'domains': [str(u['domain'])], 'status': 'current',
                     'authority': u.get('authority') or 'owner',
-                    'source': list(u.get('source') or []) or [f'commit: {sha[:12]}'],
+                    'source': list(dict.fromkeys([f'commit: {sha[:12]}'] + list(u.get('source') or []))),
                     'first_seen': first, 'last_confirmed': last,
                     'scope': u.get('scope') or 'domain', 'migrated_from': f'{rel}:{n}'}
             for key in ('governs', 'review_after_days'):
@@ -215,7 +270,11 @@ def plan(cfg: C.Config, rel: str):
                     meta[key] = u[key]
             if meta['scope'] == 'state':
                 meta['review_after_days'] = min(int(meta.get('review_after_days') or R.STATE_DAYS), R.STATE_MAX_DAYS)
-            recs[rid] = [meta, t]
+            body = t
+            if u.get('note'):
+                # The unit's text stays word for word; a correction goes below it, dated.
+                body = f'{t}\n\n_Note at the migration, {R.today().isoformat()}: {" ".join(str(u["note"]).split())}_'
+            recs[rid] = [meta, body]
             by_id[rid] = dict(u, _stamped=bool(stamp))
             order.append(rid)
     for where, into, t, n in joins:
@@ -240,6 +299,9 @@ def plan(cfg: C.Config, rel: str):
             recs[succ][0].setdefault('supersedes', []).append(rid)
         else:
             closed = str(retired_on)
+            if not str(u.get('reason') or '').strip():
+                problems.append(f'{meta["migrated_from"]}: retired_on needs a `reason`: why it no longer holds')
+            why[rid] = str(u.get('reason') or '')
             meta.update(status='retired', closed_on=closed)
         if meta['first_seen'] > closed:
             if u.get('_stamped'):
@@ -251,18 +313,19 @@ def plan(cfg: C.Config, rel: str):
                 meta['first_seen'] = closed
         meta['last_confirmed'] = min(meta['last_confirmed'], closed)
         meta.pop('governs', None)
-    return [tuple(recs[i]) for i in order], kept, dropped, problems
+    return [tuple(recs[i]) for i in order], kept, dropped, problems, {'tasks': tasks, 'why': why}
 
 
-def coverage(text: str, records: list, kept: list, dropped: list) -> list:
-    """Units whose text is in no record, not kept and not dropped: what the migration would lose."""
-    bodies = '\n\n'.join(b for _, b in records)
+def coverage(text: str, records: list, kept: list, dropped: list, tasks: list = ()) -> list:
+    """Units whose text is in no record or task, not kept and not dropped: what the migration would lose."""
+    bodies = '\n\n'.join(b for _, b in list(records) + list(tasks))
     held = {t for _, t in kept} | {t for _, t in dropped}
     return [(n, t) for n, t in units(text) if t not in held and t not in bodies]
 
 
 def check(cfg: C.Config, rel: str, quiet: bool = False) -> int:
-    records, kept, dropped, problems = plan(cfg, rel)
+    from . import tasks as T
+    records, kept, dropped, problems, extra = plan(cfg, rel)
     store = W.Store(cfg)
     for meta, body in records:
         if meta['id'] in store.records:
@@ -270,14 +333,16 @@ def check(cfg: C.Config, rel: str, quiet: bool = False) -> int:
         store.put(meta, body)
     if not problems:
         problems += store.findings()
-    lost = coverage(committed_text(cfg, rel), records, kept, dropped)
+    tasks = extra['tasks']
+    problems += T.check([T.Task(path=cfg.path(T.rel_for(m)), rel=T.rel_for(m), meta=m, body=b) for m, b in tasks], [], cfg)
+    lost = coverage(committed_text(cfg, rel), records, kept, dropped, tasks)
     for p in problems[:40]:
         print(f'✗ {p}')
     if len(problems) > 40:
         print(f'… and {len(problems) - 40} more')
     for n, t in lost[:10]:
         print(f'✗ lost: {rel}:{n}: {t[:80]}')
-    print(f'{rel}: {len(records)} record(s), {len(kept)} kept, {len(dropped)} dropped; '
+    print(f'{rel}: {len(records)} record(s), {len(tasks)} task(s), {len(kept)} kept, {len(dropped)} dropped; '
           f'{len(problems)} finding(s), {len(lost)} lost')
     return 1 if problems or lost else 0
 
@@ -323,20 +388,33 @@ def rewrite(text: str, kept: list, moved: int, day: str) -> str:
 
 
 def apply(cfg: C.Config, rel: str) -> int:
+    from . import ledger as L
+    from . import tasks as T
     if check(cfg, rel) != 0:
         print('nothing written: fix the overlay until check reports 0 findings, 0 lost')
         return 1
-    records, kept, _, _ = plan(cfg, rel)
+    records, kept, _, _, extra = plan(cfg, rel)
     text = committed_text(cfg, rel)
+    sha = head_sha(cfg)[:12]
     store = W.Store(cfg)
     for meta, body in records:
         store.put(meta, body)
-    events = [{'event': 'add', 'record': m['id'], 'evidence': [f'commit: {head_sha(cfg)[:12]}'],
-               'note': f'migrated from {m["migrated_from"]}'} for m, _ in records]
+    events = [{'event': 'add', 'record': m['id'], 'evidence': [f'commit: {sha}'],
+               'note': (f'migrated from {m["migrated_from"]}' + (f'; retired at the migration: {extra["why"][m["id"]]}'
+                                                                 if m['id'] in extra['why'] else ''))[:500]}
+              for m, _ in records]
     actor = os.environ.get('LEANWIKI_ACTOR')
     os.environ['LEANWIKI_ACTOR'] = 'migration'
     try:
         code = store.commit(events) if events else 0
+        if code == 0 and extra['tasks']:
+            with W.lock(cfg):
+                for meta, body in extra['tasks']:
+                    path = cfg.path(T.rel_for(meta))
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(R.render_record(meta, body, T.ORDER, T.DATES), encoding='utf-8')
+                L.append(cfg.root, [{'kind': 'task', 'event': 'add', 'record': m['id'], 'evidence': [f'commit: {sha}'],
+                                     'note': f'migrated from {rel}'} for m, _ in extra['tasks']])
     finally:
         if actor is None:
             os.environ.pop('LEANWIKI_ACTOR', None)
@@ -344,12 +422,16 @@ def apply(cfg: C.Config, rel: str) -> int:
             os.environ['LEANWIKI_ACTOR'] = actor
     if code != 0:
         return code
-    cfg.path(rel).write_text(rewrite(text, kept, len(records), R.today().isoformat()), encoding='utf-8')
+    cfg.path(rel).write_text(rewrite(text, kept, len(records) + len(extra['tasks']), R.today().isoformat()),
+                             encoding='utf-8')
     V.write_all(cfg)
-    print(f'{rel}: {len(records)} record(s) written, {len(kept)} unit(s) kept in the file. '
-          f'Review, then commit the records, the ledger, the views, the file and the overlay together.\n'
-          f'Nothing is committed yet. To undo all of it: git checkout -- . && git clean -fd knowledge/ '
-          f'(the last commit, {head_sha(cfg)[:12]}, holds the file as it was)')
+    new = sorted({R.record_rel(m) for m, _ in records} | {T.rel_for(m) for m, _ in extra['tasks']})
+    tracked = [p for p in [rel, C.LEDGER] + list(C.GENERATED) + [d.doc for d in cfg.domains if d.doc]
+               if p and R.git(cfg.root, 'ls-files', '--error-unmatch', p).returncode == 0]
+    print(f'{rel}: {len(records)} record(s) and {len(extra["tasks"])} task(s) written, {len(kept)} unit(s) kept in the file. '
+          f'Review, then commit the records, the tasks, the ledger, the views, the file and the overlay together.\n'
+          f'Nothing is committed yet. To undo only this migration: git checkout -- {" ".join(tracked)} ; then remove '
+          f'the {len(new)} new file(s): {" ".join(new)}')
     return 0
 
 
