@@ -187,3 +187,20 @@ class StartupBudget(Wiki):
         out = self.lw('check', code=1)
         self.assertIn('CLAUDE.md is', out)
         self.assertIn('over its 2 KB limit', out)
+
+
+class WithoutPyYAML(Wiki):
+    def test_the_engine_runs_on_a_python_with_nothing_installed(self):
+        import subprocess
+        import sys
+        boot = ('import sys, runpy; sys.path = [p for p in sys.path if "-packages" not in p]; '
+                f'sys.argv = ["lw.py", "check"]; runpy.run_path({str(self.root / ".leanwiki" / "lw.py")!r}, '
+                'run_name="__main__")')
+        out = subprocess.run([sys.executable, '-I', '-c', boot], cwd=self.root, env=self.env,
+                             capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn('gate: clean', out.stdout)
+        probe = subprocess.run([sys.executable, '-I', '-c', boot.replace('run_name="__main__"', 'run_name="probe"')
+                                + '; import yaml; print(yaml.__file__)'], cwd=self.root, env=self.env,
+                               capture_output=True, text=True)
+        self.assertIn('_vendor', probe.stdout, probe.stderr)

@@ -39,6 +39,7 @@ Offer these, in this order, and do only what the user agrees to:
 2. **Migrate** the file every session loads first, then the long documents, one file at a time (the migrate skill).
 3. **Existing task lists** (a TODO file, an action-items table) migrate as tasks with the same migrate skill; until then, tell agents which list is in force.
 4. **Heavy files**: move the ones the scan listed into the storage folder and name them in records as `storage:<path>`. Moving files is the user's decision; propose it, do not do it unasked.
-5. **Schedule the jobs**: `python3 .leanwiki/lw.py schedule launchd|cron|systemd|github` prints the schedule for the host the user chose. The upkeep needs only git and Python; the weekly review needs an agent; a laptop that sleeps delays every job.
+5. **What comes in later**: documents go into `inbox/` (the ingest skill turns them into sources and records), meeting transcripts through the meeting skill.
+6. **Schedule the jobs**: `python3 .leanwiki/lw.py schedule launchd|cron|systemd|github` prints the schedule for the host the user chose. The upkeep needs only git and Python; the weekly review needs an agent; a laptop that sleeps delays every job.
 
 For a team: every clone runs `python3 .leanwiki/lw.py init --hooks` once, so its gate and upkeep run too.

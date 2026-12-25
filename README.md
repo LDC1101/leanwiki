@@ -35,6 +35,17 @@ One search reaches every shelf and the archive: records, tasks, decisions, numbe
 4. **Every room has a size.** Each loaded file has a budget and fits it by construction: newest cards in full while they fit, the rest as one line, the oldest left to the full catalogue. Nothing blocks and nothing disappears without a trace.
 5. **Old knowledge leaves the context, not the memory.** The archive keeps every closed card with its date, reason and successor, so "what did we believe in June" has an answer.
 
+### Compared with retrieval and a hand-kept wiki
+
+| | Retrieval (RAG) | A hand-kept LLM wiki | LeanWiki |
+|---|---|---|---|
+| Unit | text chunks | pages per source or topic | one record per claim |
+| Index | none; chunks are matched per question | a page the agent updates when told to | printed from the records, checked by hash |
+| What a session reads first | the chunks a question retrieves | the index and an overview, both growing | the state page and the index, within a budget |
+| Outdated knowledge | retrieved like current | stays on its page until a lint pass finds it | moved to the archive with date, reason and successor |
+| Two answers to one question | both retrieved | both on their pages | the second is refused; it has to replace the first |
+| Upkeep | re-indexing | when someone asks | after every commit, with a gate before it |
+
 In our repo, the rebuild took six days in a separate checkout while the repo stayed in use. A fixed set of 44 questions, answered by a fresh agent session, scored 44 of 44 after every step.
 
 | | Before | After |
@@ -80,6 +91,20 @@ What we connected in our own operating system, all working through the knowledge
 
 These connectors belong to our company and are not part of this repo.
 
+## Where it fits
+
+LeanWiki fits knowledge that changes: a price, a rule, a supplier, a deadline, a decision that gets revisited. The lab ran each of these for 30 to 60 simulated days.
+
+| | What changes | What the wiki keeps |
+|---|---|---|
+| **A lean company** | prices, suppliers, terms, who decided what | one current answer per question, the numbers with their source, tasks that close on a payment or a commit |
+| **A software project** | architecture decisions, conventions, open issues | decisions with their status, the conventions every session must know, the history of what was tried |
+| **A thesis or research project** | the question, the method, which sources hold | the current state of the argument, replaced hypotheses in the archive with their reason |
+| **A personal knowledge base** | goals, routines, what worked and what did not | the rules you live by now, the earlier ones dated in the archive |
+| **A private project, a renovation for example** | quotes, deadlines, who does what | the agreed quote, the open tasks per person, every earlier quote searchable |
+
+For reading sources once and summarising them (papers, a book), a wiki without records serves as well: an older paper is not replaced by a newer one. LeanWiki is built for answers that can stop being true.
+
 ## The kit
 
 ### Install
@@ -91,7 +116,7 @@ claude plugin marketplace add LDC1101/leanwiki
 claude plugin install leanwiki@leanwiki
 ```
 
-Then, in the repo you want to turn into a LeanWiki, ask Claude to set it up (the `setup` skill). Before it changes anything, setup copies the whole repo, git history and uncommitted files included, to a folder beside it. It surveys what the agents read, asks for the domains, the people whose word settles a question, and an optional storage folder, and runs the setup. The `migrate` skill then turns existing prose files into records: an agent classifies every unit, a second agent checks the result, and nothing is written until a dry run proves that zero units are lost.
+Then, in the repo you want to turn into a LeanWiki, ask Claude to set it up (the `setup` skill). Before it changes anything, setup copies the whole repo, git history and uncommitted files included, to a folder beside it. It surveys what the agents read, asks for the domains, the people whose word settles a question, and an optional storage folder, and runs the setup. The `migrate` skill then turns existing prose files into records: an agent classifies every unit, a second agent checks the result, and nothing is written until a dry run proves that zero units are lost. The `ingest` and `meeting` skills handle what comes in later (below), and the `review` skill runs the weekly review.
 
 Without Claude Code, with any agent or none:
 
@@ -100,7 +125,7 @@ git clone https://github.com/LDC1101/leanwiki
 python3 leanwiki/engine/lw.py init path/to/your-repo --domains product,sales --owners ab,cd
 ```
 
-Requirements: git, Python 3.9 or newer, PyYAML. Setup copies the engine into the repo (`.leanwiki/`), so the gate and the upkeep run for everyone who commits, with or without the plugin. A colleague's fresh clone runs `python3 .leanwiki/lw.py init --hooks` once.
+Requirements: git and Python 3.9 or newer, nothing to install (a Mac with git has both). The engine ships with its one dependency, PyYAML, and uses an installed copy when there is one. Setup copies the engine into the repo (`.leanwiki/`), so the gate and the upkeep run for everyone who commits, with or without the plugin. A colleague's fresh clone runs `python3 .leanwiki/lw.py init --hooks` once.
 
 The commands, all as `python3 .leanwiki/lw.py <command>`:
 
@@ -109,10 +134,30 @@ The commands, all as `python3 .leanwiki/lw.py <command>`:
 | `similar`, `add`, `supersede`, `confirm`, `retire` | write a record; `search` finds anything, current or closed |
 | `task`, `decide`, `fact` | tasks that close on their evidence, decisions, numbers |
 | `migrate skeleton \| check \| apply` | turn a prose file into records, losslessly |
+| `ingest` | turn what is in `inbox/` into searchable Markdown, the originals into the storage folder |
 | `eval check \| run \| compare` | the question set every change is measured against |
 | `review run` | the weekly review with two agents |
 | `status`, `brief`, `scan` | the wiki's health, what a session sees first, a survey of any repo |
 | `schedule launchd \| cron \| systemd \| github` | a schedule for the unattended jobs |
+
+### What comes in: documents and meetings
+
+**Documents.** Drop a file into `inbox/`: PDF, Word, PowerPoint, Excel, HTML, CSV, text or an image. The next session start turns it into a Markdown source in `sources/`, with a header naming the original, and moves the original to the storage folder. Word, PowerPoint and Excel are read with Python's standard library, a PDF with `pdftotext` when it is installed, and [markitdown](https://github.com/microsoft/markitdown) is used for everything when it is installed. What no reader can open (a scan, a photo) is marked for the agent, which reads PDFs and images itself. The `ingest` skill then has the agent write what in the source should outlive it as records, each citing the source, and marks the source as extracted.
+
+**Meetings.** A transcript goes to `meetings/raw/`, and the `meeting` skill runs two agents. The first writes clean notes to `meetings/`, separates what was decided from what was only discussed, writes the new decisions, records and tasks through the usual commands (an owner nobody named stays `unassigned`), and lists in a table every item that replaces or contradicts something the wiki holds. The second reads the notes and the wiki, not the first agent's report, and returns `APPROVED`, `APPROVED_WITH_NOTES` or `BLOCKED`: a decision that silently contradicts a live one, or a claimed replacement of a decision on another subject, blocks. A decision the meeting replaced is replaced only after that verdict.
+
+The folders a LeanWiki adds to a repo:
+
+```
+leanwiki.yaml        domains, owners, storage folder, budgets
+CLAUDE.md, STATE.md  what every session loads: the rules no script checks, the state page
+knowledge/           one record per claim, closed ones in closed/; MEMORY.md, INDEX.md, HISTORY.md generated
+tasks/, decisions/   one file each; TASKS.md and INDEX.md generated
+sources/             documents as Markdown, the originals in the storage folder
+meetings/            clean notes; raw/ holds the transcripts
+inbox/               what has come in and not been converted (git ignores it)
+.leanwiki/           the engine, its git hooks and the migrations
+```
 
 ### Where it lives
 
@@ -157,4 +202,4 @@ To build your own version of the method, copy the project first, so the project 
 
 ## Licence
 
-© 2026 Levi Dal-Canton. The text is licensed under [CC BY 4.0](LICENSE-CC-BY-4.0): use and adapt it, with attribution. Code in this repo is under the [MIT licence](LICENSE).
+© 2026 Levi Dal-Canton. The text is licensed under [CC BY 4.0](LICENSE-CC-BY-4.0): use and adapt it, with attribution. Code in this repo is under the [MIT licence](LICENSE), except the bundled copy of PyYAML in `engine/leanwiki/_vendor/`, which keeps its own MIT licence and authors.

@@ -6,6 +6,10 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True          # no __pycache__ beside the engine in the repo
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    import yaml  # noqa: F401
+except ImportError:                     # no PyYAML installed: the copy that ships with the engine
+    sys.path.append(str(Path(__file__).resolve().parent / 'leanwiki' / '_vendor'))
 
 from leanwiki.cli import main  # noqa: E402
 

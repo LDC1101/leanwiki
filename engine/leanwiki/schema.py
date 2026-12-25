@@ -1,6 +1,6 @@
 """A JSON Schema validator for exactly the keywords the LeanWiki schemas use.
 
-The gate runs in every clone, including fresh ones that install nothing but PyYAML. A gate that
+The gate runs in every clone, including fresh ones that install nothing. A gate that
 needs `jsonschema` would fail there or be skipped, and a skipped gate reports clean. So this file
 implements what the schemas use and raises on any keyword it does not implement: a schema cannot
 grow a rule the validator silently ignores.

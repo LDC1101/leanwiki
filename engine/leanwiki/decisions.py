@@ -1,6 +1,6 @@
 """Decisions: one file each, named after what they decide, with a lifecycle the gate asserts.
 
-    lw.py decide add --title T --owner ab [--status proposed|accepted] [--governs K] [--body …]
+    lw.py decide add --title T --owner ab [--status proposed|accepted] [--governs K] [--decided-on D] [--body …]
     lw.py decide status ID accepted|implemented|overtaken|rejected --evidence S
     lw.py decide supersede OLD --title T --owner ab --evidence S [--body …]
     lw.py decide list
@@ -109,15 +109,30 @@ def get(cfg: C.Config, did: str) -> R.Record:
     raise W.Refused(f'no decision "{did}"')
 
 
+def _day(on: Optional[str]) -> str:
+    """The day a decision was taken: today, or an earlier day given as YYYY-MM-DD (a meeting's)."""
+    if not on:
+        return R.today().isoformat()
+    from datetime import date
+    try:
+        day = date.fromisoformat(on)
+    except ValueError:
+        raise W.Refused(f'--decided-on must be YYYY-MM-DD, not "{on}"')
+    if day > R.today():
+        raise W.Refused(f'--decided-on {on} is in the future')
+    return on
+
+
 def add(cfg: C.Config, title: str, owner: str, body: str, status: str = 'proposed', governs: Optional[str] = None,
-        did: Optional[str] = None) -> int:
+        did: Optional[str] = None, decided_on: Optional[str] = None) -> int:
+    on = _day(decided_on)
     given = did
     did = did or W.slug(title)
     if cfg.path(f'{C.DECISIONS}/{did}.md').exists():
         if given:
             raise W.Refused(f'decision "{did}" exists; pass --id with another one')
         did = W.unique(did, lambda i: cfg.path(f'{C.DECISIONS}/{i}.md').exists())
-    meta = {'id': did, 'title': title, 'status': status, 'owner': owner.lower(), 'decided_on': R.today().isoformat()}
+    meta = {'id': did, 'title': title, 'status': status, 'owner': owner.lower(), 'decided_on': on}
     if governs:
         meta['governs'] = governs
     _write(cfg, [(meta, body)], [{'event': 'add', 'record': did}])
@@ -155,12 +170,12 @@ def set_status(cfg: C.Config, did: str, status: str, evidence: list, reopen: boo
 
 
 def supersede(cfg: C.Config, old_id: str, title: str, owner: str, body: str, evidence: list,
-              did: Optional[str] = None) -> int:
+              did: Optional[str] = None, decided_on: Optional[str] = None) -> int:
     old = get(cfg, old_id)
     if old.status not in LIVE:
         raise W.Refused(f'{old_id} is {old.status}; only a live decision can be superseded')
     did = did or W.slug(title)
-    on = R.today().isoformat()
+    on = _day(decided_on)
     new = {'id': did, 'title': title, 'status': 'accepted', 'owner': owner.lower(), 'supersedes': [old_id],
            'decided_on': on}
     if old.meta.get('governs'):

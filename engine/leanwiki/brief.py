@@ -37,6 +37,17 @@ def brief(cfg: C.Config) -> int:
             out.append(f'· {it.get("reason", key)} (since {it.get("since", "?")})')
             if it.get('fix'):
                 out.append(f'  → {it["fix"]}')
+    from . import ingest as IN
+    for name, rel in IN.run_inbox(cfg):
+        out.append(f'Ingested from the inbox: {name} → {rel}')
+    waiting = IN.waiting(cfg)
+    if waiting:
+        out.append(f'{len(waiting)} source(s) wait to be extracted into records (the ingest skill; a transcript in '
+                   f'{IN.MEETINGS_RAW}/: the meeting skill):')
+        out += [f'· {rel}' + (' (no text yet: write it from the original)' if text == 'pending' else '')
+                for rel, text in waiting[:SHOW]]
+        if len(waiting) > SHOW:
+            out.append(f'· … and {len(waiting) - SHOW} more: {V.CMD} ingest --list')
     if problems:
         out.append(f'! {len(problems)} record file(s) do not parse: {problems[0]}')
     late = R.expired(records)

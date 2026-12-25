@@ -36,6 +36,7 @@ RANK_WARN_DAYS = 14
 RANK_GRACE_DAYS = 7
 NOTE = re.compile(r'^- (\d{4}-\d{2}-\d{2}): (.*)$')
 BOOKKEEPING = '(bookkeeping)'
+UNASSIGNED = 'unassigned'                       # nobody named yet: a meeting said what, not who
 CLAUSE = re.compile(r'^(?P<kind>file|commit|decision|said|mail):\s*(?P<arg>\S.*)$')
 MACHINE = ('file', 'commit', 'decision')
 
@@ -106,7 +107,7 @@ def check(tasks: list, problems: list, cfg: C.Config) -> list:
         if (t.path.parent.name == CLOSED_DIR) != (t.status not in OPEN):
             findings.append(f'{t.rel}: a {t.status} task lives in the wrong folder (closed ones in tasks/closed/)')
         owner = str(t.meta.get('owner') or '')
-        if cfg.owners and owner and owner not in cfg.owners:
+        if cfg.owners and owner and owner not in cfg.owners and owner != UNASSIGNED:
             findings.append(f'{t.rel}: owner "{owner}" is not one of the owners in leanwiki.yaml ({", ".join(cfg.owners)})')
         for clause in t.meta.get('done_when') or []:
             m = CLAUSE.match(str(clause))

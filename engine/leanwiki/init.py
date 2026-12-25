@@ -228,6 +228,10 @@ def main(target: Optional[str], *, name: Optional[str] = None, domains: Optional
             done.append(f'{C.CONFIG_NAME} written')
         cfg = C.load(root)
         (root / C.KNOWLEDGE).mkdir(exist_ok=True)
+        from . import ingest as IN
+        if not (root / IN.INBOX).exists():
+            IN.inbox(cfg)
+            done.append(f'{IN.INBOX}/ made: drop files there and the next session turns them into Markdown')
         if not (root / C.LEDGER).exists():
             (root / C.LEDGER).write_text('', encoding='utf-8')
         if not (root / C.KNOWLEDGE / 'README.md').exists():
@@ -245,6 +249,6 @@ def main(target: Optional[str], *, name: Optional[str] = None, domains: Optional
         return 1
     for line in done:
         print(f'✓ {line}')
-    print(f'\nNext: commit the setup (git add -A && git commit -m "Set up LeanWiki"), then write the first '
-          f'record with `{V.CMD} add`, or migrate an existing file into records.')
+    print(f'\nNext: commit the files setup wrote (`git status` lists them; leave out work in progress of your '
+          f'own), then write the first record with `{V.CMD} add`, or migrate an existing file into records.')
     return 0

@@ -142,12 +142,14 @@ def parser() -> argparse.ArgumentParser:
     q.add_argument('--title', required=True); q.add_argument('--owner', required=True)
     q.add_argument('--body', required=True); q.add_argument('--status', default='proposed', choices=('proposed', 'accepted', 'implemented'))
     q.add_argument('--governs'); q.add_argument('--id')
+    q.add_argument('--decided-on', help='the day it was decided, when not today (a meeting\'s date)')
     q = dsub.add_parser('status'); q.add_argument('id')
     q.add_argument('status', choices=('proposed', 'accepted', 'implemented', 'overtaken', 'rejected', 'superseded'))
     q.add_argument('--evidence', action='append', required=True); q.add_argument('--reopen', action='store_true')
     q = dsub.add_parser('supersede'); q.add_argument('old')
     q.add_argument('--title', required=True); q.add_argument('--owner', required=True); q.add_argument('--body', required=True)
     q.add_argument('--evidence', action='append', required=True); q.add_argument('--id')
+    q.add_argument('--decided-on', help='the day it was decided, when not today')
     dsub.add_parser('list')
 
     p = sub.add_parser('fact', help='numbers: set, retire, verify, list')
@@ -171,6 +173,12 @@ def parser() -> argparse.ArgumentParser:
     q = esub.add_parser('compare'); q.add_argument('before'); q.add_argument('after')
     q.add_argument('--allow-changed-key', action='store_true')
 
+    p = sub.add_parser('ingest', help='turn what is in inbox/ (or the files named) into searchable Markdown')
+    p.add_argument('files', nargs='*')
+    p.add_argument('--meeting', action='store_true', help='a transcript: to meetings/raw/ for the meeting skill')
+    p.add_argument('--day', help='the day it happened (YYYY-MM-DD), for the file name; default today')
+    p.add_argument('--list', action='store_true', help='only list what waits to be extracted')
+    p.add_argument('--quiet', action='store_true')
     p = sub.add_parser('prompt', help='the instructions LeanWiki gives an agent')
     p.add_argument('name'); p.add_argument('--file'); p.add_argument('--day')
 
@@ -297,6 +305,9 @@ def main(argv=None) -> int:
         if a.ecmd == 'grade':
             return E.grade(cfg, a.result)
         return E.compare(cfg, a.before, a.after, allow_changed_key=a.allow_changed_key)
+    if a.cmd == 'ingest':
+        from . import ingest as IN
+        return IN.main(cfg, a.files, meeting=a.meeting, day=a.day, list_only=a.list, quiet=a.quiet)
     if a.cmd == 'prompt':
         from . import prompts as PR
         try:
@@ -380,11 +391,13 @@ class _Open:
 def _decide(cfg, a) -> int:
     from . import decisions as D
     if a.dcmd == 'add':
-        return W.run(D.add, cfg, a.title, a.owner, a.body, status=a.status, governs=a.governs, did=a.id)
+        return W.run(D.add, cfg, a.title, a.owner, a.body, status=a.status, governs=a.governs, did=a.id,
+                     decided_on=a.decided_on)
     if a.dcmd == 'status':
         return W.run(D.set_status, cfg, a.id, a.status, a.evidence, reopen=a.reopen)
     if a.dcmd == 'supersede':
-        return W.run(D.supersede, cfg, a.old, a.title, a.owner, a.body, a.evidence, did=a.id)
+        return W.run(D.supersede, cfg, a.old, a.title, a.owner, a.body, a.evidence, did=a.id,
+                     decided_on=a.decided_on)
     decs, _ = D.load(cfg.root)
     for d in sorted(decs, key=lambda d: (d.status, d.id)):
         print(f'{d.status:11} {d.id}: {d.title}')

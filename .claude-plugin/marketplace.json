@@ -8,7 +8,7 @@
     {
       "name": "leanwiki",
       "source": "./",
-      "description": "An LLM wiki that maintains itself: set it up in any repo, migrate its documents into records, measure, and let the weekly review keep it."
+      "description": "An LLM wiki that maintains itself: set it up in any repo, migrate its documents into records, turn incoming documents and meetings into records with a second agent checking, measure, and let the weekly review keep it."
     }
   ]
 }
